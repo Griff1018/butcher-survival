@@ -1,5 +1,7 @@
 // 羊角屠夫的身体：读模型、建骨架、蒙皮、把衣服和头发交给 cloth.js。骨骼姿势由 motion.js 给。
 import * as T from 'three';
+import { POOL, poolLight, poolOn } from './world.js';
+const FACE = .4; // 脸的亮度：看得清，但低于泛光的门槛，不会像灯
 import { Cloth, Colliders, key } from './cloth.js';
 
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -83,12 +85,13 @@ class Her {
         c[0] = p.C[i * 3]; c[1] = p.C[i * 3 + 1]; c[2] = p.C[i * 3 + 2];
         const k = [pi, u.x.toFixed(2), u.y.toFixed(2), u.z.toFixed(2), c[0].toFixed(2), p.U[i * 2].toFixed(4), p.U[i * 2 + 1].toFixed(4)].join();
         if (!seen.has(k)) { const kd = this.kindOf(p, c); seen.set(k, this.add(q.toArray(), u.toArray(), c, [p.U[i * 2], p.U[i * 2 + 1]], kd, this.weights(p, q.x, q.y, q.z))); } return seen.get(k);
-      }); this.index.push(...ids);
+      }); if (round) ids.reverse(); // 原模型脸的面朝里，双面材质会把法线翻过去，正面的光照不到、背后的光反而照得到
+      this.index.push(...ids);
     });
   }
 
   colliders() {
-    const v = () => V(), L = this.cap = {}; const put = (n, tag, a, b, ra, rb) => L[n] = { a: v(), b: v(), ra, rb, tag, A: a, B: b };
+    const v = () => V(), L = {}; const put = (n, tag, a, b, ra, rb) => L[n] = { a: v(), b: v(), ra, rb, tag, A: a, B: b };
     for (const s of ['R', 'L']) {
       put('thigh' + s, 'leg', ['thigh' + s, J['thigh' + s]], ['shin' + s, J['shin' + s]], .088, .068); put('shin' + s, 'leg', ['shin' + s, J['shin' + s]], ['foot' + s, J['foot' + s].clone().setY(.19)], .067, .07);
       put('boot' + s, 'leg', ['foot' + s, J['foot' + s].clone().setY(.2)], ['foot' + s, J['foot' + s].clone().setY(.07)], .07, .06); put('sole' + s, 'leg', ['foot' + s, J['foot' + s].clone().setY(.05)], ['toe' + s, J['toe' + s].clone().add(V(Math.sin(TURN[s]) * .05, .02, Math.cos(TURN[s]) * .05))], .055, .05);
@@ -113,7 +116,7 @@ class Her {
     this.skinEnd = this.verts.rest.length / 3;
     // 围裙：腰带以下全部自由
     const a = this.weld(apron, 1.4, apron.n - 88 * 3), ar = a.pos;
-    this.apron = new Cloth({ rest: ar, tris: this.flat(a, true), col: this.col, touch: ['leg', 'hip'], gap: .017, bend: 4e-6, drag: .9, damp: 2.2, free: i => ar[i * 3 + 1] > 1.035 ? 0 : 1, goal: i => 7 * soft((ar[i * 3 + 1] - .82) / .2) });
+    this.apron = new Cloth({ rest: ar, tris: this.flat(a, true), col: this.col, touch: ['leg', 'hip'], gap: .017, bend: 4e-6, drag: .55, damp: 2.2, front: ['thighR', 'thighL'].map(k => this.caps.findIndex(c => c.A[0] === k)), free: i => ar[i * 3 + 1] > 1.035 ? 0 : 1, goal: i => 7 * soft((ar[i * 3 + 1] - .82) / .2) });
     // 外套：半腰带以上贴身，以下自由
     const c = this.weld(coat, 1.4, coat.n - 120 * 3), cr = c.pos;
     this.coat = new Cloth({ rest: cr, tris: this.flat(c, true), col: this.col, touch: ['leg', 'hip', 'arm'], gap: .03, bend: 1.5e-6, drag: 1.5, damp: 1.6, under: this.apron, layer: .013, free: i => cr[i * 3 + 1] > 1.1 ? 0 : 1, goal: i => 16 * soft((cr[i * 3 + 1] - .97) / .13) + 1.2 });
@@ -160,16 +163,22 @@ class Her {
   }
 
   faces(parts, base) {
-    const L = new T.TextureLoader(), tex = this.tex = {}; for (const n of ['eye_open', 'eye_red', 'eye_redhalf', 'eye_shut', 'eye_glad', 'say_0', 'say_1', 'say_2', 'maw_0', 'maw_1', 'maw_2', 'nose', 'flush']) { tex[n] = L.load(base + n + '.png'); tex[n].colorSpace = T.SRGBColorSpace; tex[n].anisotropy = 4; }
+    this.organ ||= { value: V() }; this.eyed = { value: new T.Vector2() }; const L = new T.TextureLoader(), tex = this.tex = {}; for (const n of ['eye_open', 'eye_red', 'eye_redhalf', 'eye_shut', 'eye_glad', 'say_smile', 'say_0', 'say_1', 'say_2', 'maw_0', 'maw_1', 'maw_2', 'nose', 'flush']) { tex[n] = L.load(base + n + '.png'); tex[n].colorSpace = T.SRGBColorSpace; tex[n].anisotropy = 4; }
     this.sheets = {}; this.headGroup = new T.Group(); this.root.add(this.headGroup);
-    for (const p of parts) if (p.sheet && ['eye', 'say', 'maw'].includes(p.sheet)) {
+    for (const p of parts) if (p.sheet && ['eye', 'say', 'maw', 'nose', 'flush'].includes(p.sheet)) {
       const g = new T.BufferGeometry(), P = p.P.slice(); for (let i = 0; i < P.length; i += 3) { P[i] -= J.head.x; P[i + 1] -= J.head.y; P[i + 2] -= J.head.z; }
       g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('uv', new T.BufferAttribute(p.U.slice(), 2)); const N = P.slice(); for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1] - .12, N[i + 2]); N[i] /= l; N[i + 1] = (N[i + 1] - .12) / l; N[i + 2] /= l; } g.setAttribute('normal', new T.BufferAttribute(N, 3));
-      const eye = p.sheet === 'eye', m = new T.MeshStandardMaterial({ map: tex[eye ? 'eye_red' : p.sheet + '_0'], transparent: true, roughness: .4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: T.DoubleSide, depthWrite: false });
+      { const e = V(), f = V(), q = V(), at = i => V(P[i], P[i + 1], P[i + 2]), U = g.attributes.uv.array; for (let i = 0; i < P.length; i += 9) { const a = at(i); e.copy(at(i + 3)).sub(a); f.copy(at(i + 6)).sub(a); if (q.crossVectors(e, f).dot(V(N[i], N[i + 1], N[i + 2])) < 0) { for (const [A, n] of [[P, 3], [N, 3], [U, 2]]) for (let k = 0; k < n; k++) { const x = i / 3 * n + n + k, y = x + n, t = A[x]; A[x] = A[y]; A[y] = t; } } } }
+      const eye = p.sheet === 'eye', m = new T.MeshBasicMaterial({ fog: false, color: new T.Color().setScalar(FACE), map: tex[eye ? 'eye_redhalf' : p.sheet === 'say' ? 'say_smile' : p.sheet === 'maw' ? 'maw_0' : p.sheet], transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: T.DoubleSide, depthWrite: false });
       // 只有红色的瞳孔自己发光
-      if (eye) m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vec3(1.,.05,.03)*14.*smoothstep(.16,.5,diffuseColor.r-max(diffuseColor.g,diffuseColor.b)*1.25)*diffuseColor.a;'); };
+      if (eye) m.onBeforeCompile = s => { s.uniforms.organ = this.organ; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float sX;').replace('#include <begin_vertex>', '#include <begin_vertex>\nsX=position.x;'); s.uniforms.eyed = this.eyed; /* organ：x 心（瞳孔缩成针尖、发抖）；eyed：左眼、右眼各自变黄多少 */ s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform vec3 organ;uniform vec2 eyed;varying float sX;float redAt(vec2 p){vec4 q=texture2D(map,p);return q.a*smoothstep(.06,.2,q.r-max(q.g,q.b)*2.);}').replace('#include <opaque_fragment>', 'float ey=sX>0.?eyed.x:eyed.y;if(organ.x+ey>.01){float r0=redAt(vMapUv),e=.030*organ.x*(1.+.35*sin(organ.z*31.));float r1=r0;for(int i=0;i<8;i++){float a=float(i)*.7854;r1=min(r1,redAt(vMapUv+vec2(cos(a),sin(a))*e));}outgoingLight=mix(outgoingLight,vec3(.62,.55,.52),max(0.,r0-r1)*step(.01,organ.x));outgoingLight=mix(outgoingLight,vec3(1.,.72,.05)*(outgoingLight.r+.12),r1*min(1.,ey*1.6));}\noutgoingLight*=1.+2.2*smoothstep(.1,.25,diffuseColor.r-max(diffuseColor.g,diffuseColor.b)*2.5);\n#include <opaque_fragment>'); };
       const o = new T.Mesh(g, m); o.renderOrder = 2; o.frustumCulled = false; o.visible = p.sheet !== 'maw'; this.sheets[p.sheet] = o; this.headGroup.add(o);
     }
+  }
+  // 表情：平时眼皮半垂、浅笑；rank 是连击的级别（-1 没有连击），越高眼越大、嘴越裂；挨打闭眼咬牙
+  mood(dt, hurt, rank = -1) {
+    this.blink = (this.blink ?? 3) - dt; if (this.blink < -.13) this.blink = (rank > 1 ? 6 : 2.5) + Math.random() * 4; const S = this.sheets, X = this.tex, set = (o, t) => { if (o.material.map !== X[t]) o.material.map = X[t]; }, maw = !hurt && rank >= 3;
+    set(S.eye, hurt || this.blink < 0 ? 'eye_shut' : rank >= 1 ? 'eye_red' : 'eye_redhalf'); if (S.say) { S.say.visible = !maw; set(S.say, hurt ? 'say_0' : rank < 1 ? 'say_smile' : rank < 2 ? 'say_1' : 'say_2'); } if (S.maw) { S.maw.visible = maw; if (maw) set(S.maw, 'maw_' + Math.min(2, rank - 3)); }
   }
   geometry(base) {
     const v = this.verts, n = v.rest.length / 3, g = this.geo = new T.BufferGeometry(); this.n = n;
@@ -179,31 +188,47 @@ class Her {
     g.setAttribute('rest', new T.BufferAttribute(this.R0, 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(v.col), 3)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(v.uv), 2)); g.setAttribute('kind', new T.BufferAttribute(new Float32Array(v.kind), 1));
     g.setIndex(new T.BufferAttribute(new Uint32Array(this.index), 1));
     const map = new T.TextureLoader().load(base + 'worn.webp'); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8; map.flipY = false;
-    this.gore = { value: 0 };
+    this.gore = { value: 0 }; this.soak = { value: 0 }; // soak：杀了多少，溅在脸、头发、衣服上的血就有多少
+    this.xray = { value: 0 }; this.edgeT = { value: V() }; /* 刀：x 放血槽 y 饮血 z 等级 */ this.inf = { value: Array.from({ length: 8 }, () => new T.Vector4(0, -9, 0, .001)) }; // xray：选装时身体压暗多少，让透出来的部位更清楚；inf：八个位置各自往外长的血管，xyz 中心 w 半径
+    this.blade = { value: V() }; // blade：x 多钝，y 飞刀充能，z 攒满后的脉动
+    this.rimD = { value: V(0, .5, -1).normalize() }; this.rimC = { value: new T.Color(0, 0, 0) }; // 轮廓光只照她，不照地板；方向在镜头坐标里
     const m = this.mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 1, metalness: 1 });
     m.onBeforeCompile = s => {
-      s.uniforms.worn = { value: map }; s.uniforms.gore = this.gore;
+      s.uniforms.worn = { value: map }; s.uniforms.rimD = this.rimD; poolOn(s); s.uniforms.rimC = this.rimC; s.uniforms.gore = this.gore; s.uniforms.blade = this.blade; s.uniforms.soak = this.soak; s.uniforms.xray = this.xray; s.uniforms.edgeT = this.edgeT; s.uniforms.inf = this.inf;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rest;attribute float kind;varying vec3 vRest;varying float vKind;varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest=rest;vKind=kind;vW=uv;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D worn;uniform float gore;varying vec3 vRest;varying float vKind;varying vec2 vW;
+uniform sampler2D worn;uniform float gore,soak,xray;uniform vec4 inf[8];uniform vec3 rimD,rimC,blade,edgeT;${POOL}varying vec3 vRest;varying float vKind;varying vec2 vW;
 float h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fbm(vec3 p){return .5*n3(p)+.27*n3(p*2.1+3.)+.15*n3(p*4.3+7.)+.08*n3(p*9.+1.);}
+/*溅上去的血：两种大小的滴点，下面拖一道往下流的细痕，再加成片糊住的地方。lv 0–1*/
+float dots(vec2 q,float lv,float sd){vec2 i=floor(q),c=fract(q)-.5;float r1=h3(vec3(i,sd)),r2=h3(vec3(i,sd+3.)),r3=h3(vec3(i,sd+7.));if(r1>lv)return 0.;vec2 o=c-(vec2(r2,r3)-.5)*.5;float R=.05+.22*r3*r3+.05*r2;o*=1.+.25*sin(atan(o.y,o.x)*5.+r2*6.);float d=smoothstep(R,R*.72,length(o));float w=R*.34;return max(d,smoothstep(w,w*.5,abs(o.x))*step(o.y,0.)*smoothstep(-.5,-.3,o.y)*step(.55,r2));}
+float spat(vec3 p,float lv){vec2 q=p.xy+vec2(p.z*.6,0.);float b=p.z<0.?31.:0.;float a=dots(q*vec2(34.,30.),lv*.55,b+1.),c=dots(q*vec2(78.,70.),lv*.6,b+2.),e=dots(q*vec2(170.,160.),lv*.5,b+5.);float m=fbm(p*vec3(13.,9.,13.)+4.),l=smoothstep(1.02-lv*.52,1.05-lv*.5,m+.18);return max(max(a,c),max(e,l));}
+/*换过的部位往四周长血管：离接口越近越红肿，再远只剩几条发黑的筋*/
+vec2 creep(vec3 p){float q=9.;for(int i=0;i<8;i++)q=min(q,distance(p,inf[i].xyz)/inf[i].w);if(q>1.4)return vec2(0);float a=fbm(p*17.+3.),v=1.-smoothstep(.0,.045,abs(fbm(p*vec3(26.,15.,26.)+8.)-.47));return vec2(smoothstep(.75,.15,q+(a-.5)*.9),v*smoothstep(1.35,.55,q+(a-.5)*.5));}
 float relief(){vec3 p=vRest;int k=int(vKind+.5);
  if(k==0)return .00035*n3(p*620.)+.0024*fbm(p*30.);
  if(k==1)return .0016*n3(p*260.)+.004*fbm(p*38.);
- if(k==3){float a=atan(p.x,p.z+.004);return .0034*n3(vec3(a*70.,p.y*5.,1.))+.0022*n3(vec3(a*190.,p.y*9.,4.));}
- if(k==4)return .007*fbm(p*vec3(60.,120.,60.));if(k==5)return .00025*n3(p*vec3(80.,900.,900.));if(k==2)return .0005*n3(p*700.);return 0.;}`)
+ if(k==3)return 0.;
+ if(k==4)return .007*fbm(p*vec3(60.,120.,60.));if(k==5)return .00025*n3(p*vec3(80.,900.,900.));return 0.;}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
  int kd=int(vKind+.5);if(vW.x>=0.){vec3 t=texture2D(worn,vW).rgb;diffuseColor.rgb=pow(t,vec3(1.25))*vColor;/*贴图是画给平光看的，压一点亮部*/}
  float rough=${ROUGH.map((r, i) => `kd==${i}?${r.toFixed(2)}:`).join('')}.8,met=kd==5?1.:0.;float gr=fbm(vRest*9.);
- if(kd==0){diffuseColor.rgb*=.4*mix(.6,1.1,gr);}if(kd==1){diffuseColor.rgb*=mix(.35,.85,gr);rough=mix(.36,.72,n3(vRest*30.));}if(kd==2)diffuseColor.rgb*=vec3(.74,.62,.58);
- if(kd==3){float a=atan(vRest.x,vRest.z+.004);diffuseColor.rgb*=.42*mix(.5,1.1,n3(vec3(a*70.,vRest.y*5.,1.)));}if(kd==4){diffuseColor.rgb*=mix(.25,.9,fbm(vRest*vec3(40.,90.,40.)));}
+ if(kd==0){diffuseColor.rgb*=.4*mix(.6,1.1,gr);}if(kd==1){diffuseColor.rgb*=mix(.35,.85,gr);rough=mix(.36,.72,n3(vRest*30.));}if(kd==2)diffuseColor.rgb*=vec3(.66,.62,.62);
+ if(kd==3){float a=atan(vRest.x,vRest.z+.004);diffuseColor.rgb*=.42;}if(kd==4){diffuseColor.rgb*=mix(.25,.9,fbm(vRest*vec3(40.,90.,40.)));}
  if(kd==5)rough=mix(.14,.42,n3(vRest*vec3(60.,400.,400.)));
- /*血：先湿后渗，从下往上，前面多*/{float b=fbm(vRest*vec3(15.,7.,15.)+2.),s=smoothstep(1.02-gore*.62,1.06-gore*.6,b+.16*(1.1-vRest.y)+.05*vRest.z);if(kd==3)s*=.55;if(kd==2)s*=.7;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.07,.002,.003),s*.93);rough=mix(rough,kd==0?.42:.16,s);met*=1.-s;}`)
+ /*血：先湿后渗，从下往上，前面多*/{float b=fbm(vRest*vec3(15.,7.,15.)+2.),s=smoothstep(1.02-gore*.62,1.06-gore*.6,b+.16*(1.1-vRest.y)+.05*vRest.z);if(kd==5&&vRest.y>1.5){/*刀：越钝糊得越厚，磨干净就露出亮钢*/float c2=fbm(vRest*vec3(34.,70.,70.));s=smoothstep(1.-blade.x*1.02,1.08-blade.x*1.0,c2*.75+.28);diffuseColor.rgb=mix(vec3(.86,.88,.92),diffuseColor.rgb,min(1.,blade.x*2.));}if(kd==3)s*=.55;if(kd==2)s*=vRest.y>1.5?0.:.7;/*脸保持干净*/if(kd<2||kd==4)s=max(s,spat(vRest*.62,soak)*(kd==0?1.:.7));diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.07,.002,.003),vec3(.17,.004,.005),kd==0?.7:0.),s*.93);rough=mix(rough,kd==0?.42:.16,s);met*=1.-s;}
+ if(kd<3||kd==4){vec2 cr=creep(vRest);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.026,.020)*(.5+gr),cr.x*.85);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.018,.022),cr.y*.9);rough=mix(rough,.18,max(cr.x,cr.y)*.8);}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=met;')
         .replace('#include <normal_fragment_maps>', `{float h=relief();vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);float fade=exp(-length(vViewPosition)*.16);vec3 gd=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);normal=normalize(abs(det)*normal-gd*fade);}`)
-        .replace('#include <opaque_fragment>', `{/*皮肤里透出来的红，头发边缘的亮*/float f=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);if(kd==2)outgoingLight+=vec3(.05,.008,.006)*f;}\n#include <opaque_fragment>`);
+        .replace('#include <lights_fragment_end>', `{IncidentLight rl;rl.direction=rimD;rl.color=rimC;rl.visible=true;RE_Direct(rl,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);}
+` + poolLight('smoothstep(.95,.35,vRest.y)'))
+        .replace('#include <opaque_fragment>', `{/*皮肤里透出来的红，头发边缘的亮*/float f=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);if(kd==2)outgoingLight+=vec3(.05,.008,.006)*f;
+ if(kd==5&&vRest.y>1.5){/*飞刀充能：红热从刀柄往刀尖烧，烧到尖就是满*/float c3=smoothstep(1.-blade.x*1.02,1.08-blade.x*1.,fbm(vRest*vec3(34.,70.,70.))*.75+.28);outgoingLight+=mix(vec3(.13,.145,.165)+vec3(.55,.6,.68)*f,vec3(.075,.004,.004),c3);float k=clamp((.03-vRest.x)/.23,0.,1.),on=smoothstep(k-.02,k+.06,blade.y*1.08-.04),v=fbm(vRest*vec3(60.,120.,120.));{/*放血槽：刀身中间一道凹槽，里面的血一直往刀尖流；饮血：钢里爬满血管*/float mid=1.743+(vRest.x-.12)*.05,gv=smoothstep(.0045,.0015,abs(vRest.y-mid))*step(vRest.x,.11),fl=.55+.45*sin(vRest.x*90.+blade.z*0.+n3(vRest*60.)*6.);outgoingLight=mix(outgoingLight,vec3(.16,.004,.005)+vec3(.30,.02,.02)*fl*f,gv*min(1.,edgeT.x*2.));float bv=1.-smoothstep(.0,.06,abs(fbm(vRest*vec3(40.,90.,60.)+2.)-.47));outgoingLight+=vec3(.42,.012,.016)*bv*edgeT.y*step(vRest.x,.11);}outgoingLight+=vec3(1.9,.17,.02)*on*(.25+1.1*v)*(.55+blade.z*1.9);}
+ /*脸和头发是画出来的，不吃场景里杂乱的光：一个固定的柔光方向，只分亮暗两阶，边缘略软*/
+ vec3 cn=normalize(vNormal)*faceDirection;float cl=dot(cn,normalize(vec3(.38,.5,.78)));
+ if(kd==2&&vRest.y>1.5){float lit=smoothstep(.12,.3,cl)*smoothstep(1.772,1.735,vRest.y+.012*sin(vRest.x*95.))*smoothstep(1.562,1.575,vRest.y);vec3 sk=vColor.g>.5?vec3(.98,.80,.73):vColor;outgoingLight=sk*mix(vec3(.56,.40,.43),vec3(1.),lit)*${FACE.toFixed(2)};float bs=spat(vRest*1.25,soak*.85);outgoingLight=mix(outgoingLight,vec3(.50,.018,.022)*mix(.5,1.,lit)*${FACE.toFixed(2)},bs*.92);vec2 cr=creep(vRest);outgoingLight=mix(outgoingLight,vec3(.42,.05,.06)*mix(.5,1.,lit)*${FACE.toFixed(2)},max(cr.x*.45,cr.y*.95));}
+ if(kd==3){float a=atan(vRest.x,vRest.z+.004),st=n3(vec3(a*13.,vRest.y*3.,2.)),lit=smoothstep(.0,.16,cl+(st-.5)*.3),hi=smoothstep(.03,.012,abs(vRest.y-1.79-.018*sin(a*9.)-.012*st))*smoothstep(.35,.6,cl);vec3 hc=vColor*mix(vec3(.40,.38,.50),vec3(.92,.93,1.),lit)*(.86+.14*st)+hi*.3;float bs=spat(vec3(vRest.x,vRest.y*.55,vRest.z),soak);hc=mix(hc,vec3(.44,.02,.026)*mix(.45,1.,lit),bs*.88);outgoingLight=mix(hc*${FACE.toFixed(2)},outgoingLight,.18*(1.-bs));}}\n#include <opaque_fragment>`);
     };
     const o = this.mesh = new T.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.root.add(o);
   }
@@ -222,10 +247,11 @@ float relief(){vec3 p=vRest;int k=int(vKind+.5);
     }
   }
   // wind/accel：角色局部坐标里的风（负的速度）和惯性力；spin：这一帧转过的角
-  update(dt, { wind, accel, spin = 0 }) {
-    this.aQ.array.set(this.aP.array); this.matrices(); this.place(); this.col.read();
+  update(dt, { wind, accel, spin = 0, ground = 0 }) {
+    for (const c of this.cloths) c.floor = .012 + ground;
+    this.aQ.array.set(this.aP.array); this.matrices(); if (this.lazy) { /* 第二个身体：布料隔一帧算一次，每次算两帧的时间 */ this.owe = (this.owe || 0) + dt; this.owes = (this.owes || 0) + spin; if (this.odd = !this.odd) { this.write(); return; } dt = this.owe; spin = this.owes; this.owe = this.owes = 0; } this.place(); this.col.read();
     for (const c of this.cloths) { this.skin(c.rest, null, c.bi, c.bw, c.n, c.goalAt, null); if (c.near && c.fresh) c.near = c.near; c.begin(spin); }
-    const n = Math.max(2, Math.min(8, Math.round(dt * 300))), h = dt / n; for (let s = 1; s <= n; s++) { this.col.blend(s / n); for (const c of this.cloths) { c.step(h, s / n, wind.x, wind.y, wind.z, accel.x, accel.y, accel.z); if (c === this.apron && s % 2) c.normals(); } }
+    const n = Math.max(2, Math.min(this.steps || 5, Math.round(dt * 240))) /* 封顶 5 步：帧率低的时候不再越算越多、越卡越慢 */, h = dt / n; for (let s = 1; s <= n; s++) { this.col.blend(s / n); for (const c of this.cloths) { c.step(h, s / n, wind.x, wind.y, wind.z, accel.x, accel.y, accel.z); if (c === this.apron && s % 2) c.normals(); } }
     for (const c of this.cloths) c.end();
     this.write();
   }
@@ -234,14 +260,19 @@ float relief(){vec3 p=vRest;int k=int(vKind+.5);
     for (const { c, at, half } of this.shells) for (const s of half ? [1, -1] : [1]) { let o = (at + (s < 0 ? c.n : 0)) * 3; const p = c.p, n = c.nor; for (let i = 0; i < c.n * 3; i++, o++) { P[o] = p[i] + n[i] * half * s; Q[o] = n[i] * s; } }
     for (const { c, at, n, D, I, tr } of this.bound) {
       const p = c.p; for (let i = 0; i < n; i++) {
-        const a = I[i * 3] * 3, b = I[i * 3 + 1] * 3, d = I[i * 3 + 2] * 3, e = i * 6; let ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2]; const vx = p[d] - p[a], vy = p[d + 1] - p[a + 1], vz = p[d + 2] - p[a + 2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; l = Math.hypot(ux, uy, uz) || 1; ux /= l; uy /= l; uz /= l;
-        const wx = ny * uz - nz * uy, wy = nz * ux - nx * uz, wz = nx * uy - ny * ux, o = (at + i) * 3, [r, s, t, X, Y, Z] = [D[e], D[e + 1], D[e + 2], D[e + 3], D[e + 4], D[e + 5]];
+        const a = I[i * 3] * 3, b = I[i * 3 + 1] * 3, d = I[i * 3 + 2] * 3, e = i * 6; let ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2]; const vx = p[d] - p[a], vy = p[d + 1] - p[a + 1], vz = p[d + 2] - p[a + 2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l; l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1; ux /= l; uy /= l; uz /= l;
+        const wx = ny * uz - nz * uy, wy = nz * ux - nx * uz, wz = nx * uy - ny * ux, o = (at + i) * 3, r = D[e], s = D[e + 1], t = D[e + 2], X = D[e + 3], Y = D[e + 4], Z = D[e + 5];
         P[o] = p[a] * r + p[b] * s + p[d] * t + ux * X + wx * Y + nx * Z; P[o + 1] = p[a + 1] * r + p[b + 1] * s + p[d + 1] * t + uy * X + wy * Y + ny * Z; P[o + 2] = p[a + 2] * r + p[b + 2] * s + p[d + 2] * t + uz * X + wz * Y + nz * Z; Q[o] = Q[o + 1] = Q[o + 2] = 0;
       }
-      for (let i = 0; i < tr.length; i += 3) { const a = (at + tr[i]) * 3, b = (at + tr[i + 1]) * 3, d = (at + tr[i + 2]) * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const o of [a, b, d]) { Q[o] += x; Q[o + 1] += y; Q[o + 2] += z; } }
-      for (let i = 0; i < n; i++) { const o = (at + i) * 3, l = Math.hypot(Q[o], Q[o + 1], Q[o + 2]) || 1; Q[o] /= l; Q[o + 1] /= l; Q[o + 2] /= l; }
+      for (let i = 0; i < tr.length; i += 3) { const a = (at + tr[i]) * 3, b = (at + tr[i + 1]) * 3, d = (at + tr[i + 2]) * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; Q[a] += x; Q[a + 1] += y; Q[a + 2] += z; Q[b] += x; Q[b + 1] += y; Q[b + 2] += z; Q[d] += x; Q[d + 1] += y; Q[d + 2] += z; }
+      for (let i = 0; i < n; i++) { const o = (at + i) * 3, l = Math.sqrt(Q[o] * Q[o] + Q[o + 1] * Q[o + 1] + Q[o + 2] * Q[o + 2]) || 1; Q[o] /= l; Q[o + 1] /= l; Q[o + 2] /= l; }
     }
     this.aP.needsUpdate = this.aN.needsUpdate = this.aQ.needsUpdate = true; this.headGroup.position.copy(this.b.head.p); this.headGroup.quaternion.copy(this.b.head.q);
   }
   settle() { for (const c of this.cloths) c.reset(); this.col.fresh = true; }
+  // 重排要画的面：side 是断口（每个顶点属于哪一块，跨块的面不画），gone 是已经换成怪物肢体的骨头，她自己那一段不画
+  faces2(side = this.side, gone = this.gone) {
+    this.side = side; this.gone = gone; const I = this.geo.index.array, N = this.skinEnd, K = this.I0 ||= I.slice(); if (!this.top) { this.top = new Uint8Array(N); for (let v = 0; v < N; v++) { let b = 0; for (let j = 1; j < 4; j++) if (this.BW[v * 4 + j] > this.BW[v * 4 + b]) b = j; this.top[v] = this.BI[v * 4 + b]; } }
+    I.set(K); const off = v => gone && gone.has(this.top[v]) && this.R0[v * 3 + 1] < (gone.get(this.top[v]) ?? 9); for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2]; if (a >= N || b >= N || c >= N) continue; if (side && (side[a] !== side[b] || side[a] !== side[c]) || gone && off(a) && off(b) && off(c)) I[i + 1] = I[i + 2] = a; } this.geo.index.needsUpdate = true;
+  }
 }

@@ -29,7 +29,7 @@ export function capsuleDistance(C, o, x, y, z) {
 export class Cloth {
   /* rest: Float32Array(3n)；tris: Uint32Array；free(i): 0 钉死 … 1 完全自由；goal(i): 回到造型位置的力度（每秒）
      touch: 这块布会碰到的胶囊标签；gap: 和身体之间留的空；stretch/bend: 柔度 */
-  constructor({ rest, tris, free, goal, col, touch, gap = .012, bend = 2e-6, drag = 1.2, damp = 1.5, gravity = 9.8, under = null, layer = .009, floor = .012 }) {
+  constructor({ rest, tris, free, goal, col, touch, gap = .012, bend = 2e-6, drag = 1.2, damp = 1.5, gravity = 9.8, under = null, layer = .009, floor = .012, front = null }) {
     const n = this.n = rest.length / 3; Object.assign(this, { rest, tris, col, gap, bend, drag, damp, gravity, under, layer, floor });
     this.p = rest.slice(); this.q = rest.slice(); this.goalAt = rest.slice(); this.goalWas = rest.slice(); this.nor = new Float32Array(n * 3); this.fresh = true;
     this.w = new Float32Array(n); this.k = new Float32Array(n);
@@ -56,6 +56,8 @@ export class Cloth {
       for (const i of this.sim) { let b = 1e9; for (let j = 0; j < under.n; j++) { const d = (R[j * 3] - rest[i * 3]) ** 2 + (R[j * 3 + 1] - rest[i * 3 + 1]) ** 2 + (R[j * 3 + 2] - rest[i * 3 + 2]) ** 2; if (d < b) { b = d; this.near[i] = j; } } }
       this.unb = under.nb;
     }
+    // front：[右大腿, 左大腿] 的胶囊序号。静止时离大腿正面多远，之后就不许退到那条线后面
+    this.front = front; if (front) { this.fd = new Float32Array(n); for (const i of this.sim) this.fd[i] = Math.min(.03, this.ahead(col.now, i * 3, 0)[0]); }
     this.nb = nb.map(l => Uint32Array.from(l, e => e[0]));
     this.normals();
   }
@@ -74,9 +76,9 @@ export class Cloth {
     for (let i = 0, o = 0; i < this.n; i++, o += 3) if (!w[i]) for (let e = 0; e < 3; e++) { q[o + e] = p[o + e]; p[o + e] = goalWas[o + e] + (goalAt[o + e] - goalWas[o + e]) * u; }
     for (const i of sim) {
       const o = i * 3; let vx = (p[o] - q[o]) / h * dm, vy = (p[o + 1] - q[o + 1]) / h * dm, vz = (p[o + 2] - q[o + 2]) / h * dm;
-      const rx = wx - vx, ry = wy - vy, rz = wz - vz, d = Math.min(this.drag * (1 + .12 * Math.hypot(rx, ry, rz)) * h, .5);
+      const rx = wx - vx, ry = wy - vy, rz = wz - vz, d = Math.min(this.drag * (1 + .12 * Math.sqrt(rx * rx + ry * ry + rz * rz)) * h, .5);
       vx += rx * d + ax * h; vy += ry * d + (ay - this.gravity) * h; vz += rz * d + az * h;
-      const s = Math.hypot(vx, vy, vz); if (s > 9) { vx *= 9 / s; vy *= 9 / s; vz *= 9 / s; }
+      const s = Math.sqrt(vx * vx + vy * vy + vz * vz); if (s > 9) { vx *= 9 / s; vy *= 9 / s; vz *= 9 / s; }
       q[o] = p[o]; q[o + 1] = p[o + 1]; q[o + 2] = p[o + 2]; p[o] += vx * h; p[o + 1] += vy * h; p[o + 2] += vz * h;
       const g = 1 - Math.exp(-k[i] * h); if (g > 0) for (let e = 0; e < 3; e++) p[o + e] += (goalWas[o + e] + (goalAt[o + e] - goalWas[o + e]) * u - p[o + e]) * g;
     }
@@ -89,19 +91,35 @@ export class Cloth {
     for (const i of sim) { const a = anchor[i]; if (a < 0) continue; const o = i * 3, b = a * 3, dx = p[o] - p[b], dy = p[o + 1] - p[b + 1], dz = p[o + 2] - p[b + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz); if (l > leash[i]) { const c = leash[i] / l; p[o] = p[b] + dx * c; p[o + 1] = p[b + 1] + dy * c; p[o + 2] = p[b + 2] + dz * c; } }
     this.collide();
   }
+  // 两条大腿这一步的位置和正面方向，存进 lg，每步只算一次。每条 9 个数：x y z（髋）、轴 y z、长度倒数、膝的 x 偏移、两端半径
+  legs(C) { const g = this.lg ||= new Float64Array(18); this.front.forEach((f, k) => { const c = f * 8, o = k * 9, uy = C[c + 5] - C[c + 1], uz = C[c + 6] - C[c + 2], l = Math.hypot(uy, uz) || 1; g[o] = C[c]; g[o + 1] = C[c + 1]; g[o + 2] = C[c + 2]; g[o + 3] = uy / l; g[o + 4] = uz / l; g[o + 5] = 1 / l; g[o + 6] = C[c + 4] - C[c]; g[o + 7] = C[c + 3]; g[o + 8] = C[c + 7]; }); return g; }
+  // 点在「大腿正面」前方多远。大腿抬平时，正面就是上面。两腿之间按左右位置混合
+  ahead(C, o) { const g = this.legs(C), p = this.p, y = p[o + 1], z = p[o + 2]; let w = (p[o] - g[0]) / (g[9] - g[0] || 1); w = w < 0 ? 0 : w > 1 ? 1 : w; return [((y - g[1]) * g[4] - (z - g[2]) * g[3]) * (1 - w) + ((y - g[10]) * g[13] - (z - g[11]) * g[12]) * w]; }
+  // 胶囊碰撞只会推向最近的一侧：布一旦过了腿的中线就会从背面出去。这里把它固定在正面
+  hold(C) {
+    const { p, q, sim, fd, rest } = this, g = this.legs(C), pad = this.gap * .6, span = g[9] - g[0] || 1;
+    for (let s = 0; s < sim.length; s++) {
+      const i = sim[s], o = i * 3, x = p[o]; let w = (x - g[0]) / span; w = w < 0 ? 0 : w > 1 ? 1 : w; const v = 1 - w, ny = g[4] * v + g[13] * w, nz = -g[3] * v - g[12] * w, d = ((p[o + 1] - g[1]) * g[4] - (p[o + 2] - g[2]) * g[3]) * v + ((p[o + 1] - g[10]) * g[13] - (p[o + 2] - g[11]) * g[12]) * w; let m = fd[i] - d;
+      if (m > 0) { m = (m > .05 ? .05 : m) / (Math.sqrt(ny * ny + nz * nz) || 1); p[o + 1] += ny * m; p[o + 2] += nz * m; q[o + 1] += ny * m; q[o + 2] += nz * m; }
+      for (let k = 0; k < 18; k += 9) { const uy = g[k + 3], uz = g[k + 4], y = p[o + 1] - g[k + 1], z = p[o + 2] - g[k + 2], t = (y * uy + z * uz) * g[k + 5]; if (t < -.1 || t > 1.1) continue; const h = t < 0 ? 0 : t > 1 ? 1 : t, dx = x - g[k] - g[k + 6] * h, r = g[k + 7] + (g[k + 8] - g[k + 7]) * h + pad, a = r * r - dx * dx; if (a <= 0) continue; let e = Math.sqrt(a) - (y * uz - z * uy); if (e <= 0 || rest[o + 2] < .05 && e > .04) continue; if (e > .05) e = .05; p[o + 1] += uz * e; p[o + 2] -= uy * e; q[o + 1] += uz * e * .8; q[o + 2] -= uy * e * .8; }
+    }
+  }
   collide() {
     const { p, q, sim, pad, tn, touch } = this, C = this.col ? this.col.at : null;
     if (this.under) this.over();
+    // 每根胶囊先算一个外框，框外的点直接跳过，不用做除法；结果和逐个算完全一样
+    const B = this.box ||= new Float32Array(tn * 6), G = this.gap + .003; if (C) for (let t = 0; t < tn; t++) { const c = touch[t] * 8, r = Math.max(C[c + 3], C[c + 7]) + G; for (let e = 0; e < 3; e++) { const a = C[c + e], b = C[c + 4 + e]; B[t * 6 + e] = (a < b ? a : b) - r; B[t * 6 + 3 + e] = (a > b ? a : b) + r; } }
     for (const i of sim) {
       const o = i * 3;
       for (let t = 0; t < tn; t++) {
-        const c = touch[t] * 8, x = p[o], y = p[o + 1], z = p[o + 2], ax = C[c], ay = C[c + 1], az = C[c + 2], dx = C[c + 4] - ax, dy = C[c + 5] - ay, dz = C[c + 6] - az;
+        const e = t * 6, x = p[o], y = p[o + 1], z = p[o + 2]; if (x < B[e] || x > B[e + 3] || y < B[e + 1] || y > B[e + 4] || z < B[e + 2] || z > B[e + 5]) continue; const c = touch[t] * 8, ax = C[c], ay = C[c + 1], az = C[c + 2], dx = C[c + 4] - ax, dy = C[c + 5] - ay, dz = C[c + 6] - az;
         let s = ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz + 1e-9); s = s < 0 ? 0 : s > 1 ? 1 : s;
         const nx = x - ax - dx * s, ny = y - ay - dy * s, nz = z - az - dz * s, r = C[c + 3] + (C[c + 7] - C[c + 3]) * s + pad[i * tn + t], d2 = nx * nx + ny * ny + nz * nz;
         if (d2 < r * r) { const d = Math.sqrt(d2) + 1e-9, m = (r - d) / d; p[o] += nx * m; p[o + 1] += ny * m; p[o + 2] += nz * m; q[o] += (p[o] - q[o]) * .3; q[o + 1] += (p[o + 1] - q[o + 1]) * .3; q[o + 2] += (p[o + 2] - q[o + 2]) * .3; }
       }
       if (p[o + 1] < this.floor) { p[o + 1] = this.floor; q[o] += (p[o] - q[o]) * .5; q[o + 2] += (p[o + 2] - q[o + 2]) * .5; }
     }
+    if (this.front) this.hold(C);
   }
   // 外层永远在内层外面：沿内层网格走到最近的点，保持在它外侧
   over() {
@@ -119,8 +137,8 @@ export class Cloth {
     const { p, nor, tris } = this; nor.fill(0);
     for (let i = 0; i < tris.length; i += 3) {
       const a = tris[i] * 3, b = tris[i + 1] * 3, c = tris[i + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-      for (const o of [a, b, c]) { nor[o] += x; nor[o + 1] += y; nor[o + 2] += z; }
+      nor[a] += x; nor[a + 1] += y; nor[a + 2] += z; nor[b] += x; nor[b + 1] += y; nor[b + 2] += z; nor[c] += x; nor[c + 1] += y; nor[c + 2] += z;
     }
-    for (let o = 0; o < nor.length; o += 3) { const l = Math.hypot(nor[o], nor[o + 1], nor[o + 2]) || 1; nor[o] /= l; nor[o + 1] /= l; nor[o + 2] /= l; }
+    for (let o = 0; o < nor.length; o += 3) { const l = Math.sqrt(nor[o] * nor[o] + nor[o + 1] * nor[o + 1] + nor[o + 2] * nor[o + 2]) || 1; nor[o] /= l; nor[o + 1] /= l; nor[o + 2] /= l; }
   }
 }
