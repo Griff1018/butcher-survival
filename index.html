@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>屠场</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","rapier":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/+esm"}}</script>
+<style>
+html,body{margin:0;height:100%;background:#030203;overflow:hidden;color:#cfc2ba;font:15px/1.6 "Noto Serif SC","Source Han Serif SC","SimSun",serif;user-select:none}
+canvas{display:block;width:100vw;height:100vh}[hidden]{display:none!important}
+#load,#gate{position:fixed;inset:0;display:grid;place-content:center;text-align:center}
+#gate{cursor:pointer;background:radial-gradient(ellipse at center,#0000 20%,#020101e0 90%)}
+#gate b{font-size:clamp(56px,11vw,132px);font-weight:900;letter-spacing:.18em;margin-right:-.18em;line-height:1;color:#8e0f12;text-shadow:0 0 40px #5a0508}
+#gate p{margin:26px 0 0;letter-spacing:.14em;color:#d8cbc2}#gate small{margin-top:10px;font-size:14px;color:#94847b;letter-spacing:.08em}
+#dash{position:fixed;left:36px;bottom:34px;display:flex;gap:7px;transform:skewX(-24deg)}
+#dash i{width:46px;height:7px;background:linear-gradient(90deg,#c9b8ac calc(var(--f)*100%),#2a1412 0);opacity:.9}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><div id="dash"><i></i><i></i><i></i></div>
+<div id="load">磨刀……</div>
+<div id="gate" hidden><b>屠场</b><p>点击进入</p><small>WASD 跑　鼠标转视角　左键连斩　空格 / Shift 冲刺　Esc 放开鼠标</small></div>
+<script type="module">addEventListener('error',e=>document.getElementById('load').textContent='出错：'+e.message);import('./src/main.js').catch(e=>{document.getElementById('load').hidden=false;document.getElementById('load').textContent='出错：'+e.message;console.error(e)})</script>
+</body>
+</html>
