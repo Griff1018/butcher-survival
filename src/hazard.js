@@ -3,10 +3,10 @@ import * as T from 'three';
 import { HALLS, HALF } from './world.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), N = 6, S = HALF * 2 / N, MAX = 60;
 const KIND = [null,
-  { id: 'cold', warn: 2.6, on: 8, rest: 12, say: '寒气　进去会冻慢，怪会冻住，一碰就碎' },
-  { id: 'fire', warn: 2.6, on: 5.5, rest: 11, say: '焚化口亮了　别站在下面' },
-  { id: 'blood', warn: 2.2, on: 9, rest: 12, say: '放血　里面的怪会发狂，杀掉它回血加倍' },
-  { id: 'grow', warn: 2.4, on: 9, rest: 9, say: '地在长肉　踩上去会被咬住' }];
+  { id: 'cold', warn: 2.6, on: 8, rest: 12, say: '寒气蔓延。你在其中移动减缓，怪物则被冻结，受击即碎' },
+  { id: 'fire', warn: 2.6, on: 5.5, rest: 11, say: '焚化口点燃，避开火口下方' },
+  { id: 'blood', warn: 2.2, on: 9, rest: 12, say: '血池显现。池中怪物陷入狂暴，宰杀后血量回复加倍' },
+  { id: 'grow', warn: 2.4, on: 9, rest: 9, say: '地面血肉增生，踏入后移动减缓' }];
 // 盖哪些格：横条、竖条、半边、外圈、中间、大棋盘
 const SHAPE = [(i, j, p) => (i >> 1) % 2 === p || i >> 1 === 2 && p === 0, (i, j, p) => (j >> 1) % 2 === p || j >> 1 === 2 && p === 0, (i, j, p) => (i < 3) === !!p, (i, j, p) => (j < 3) === !!p, (i, j) => i === 0 || j === 0 || i === 5 || j === 5, (i, j) => i > 0 && j > 0 && i < 5 && j < 5, (i, j, p) => ((i >> 1) + (j >> 1)) % 2 === p];
 const NOISE = 'float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}float fb(vec2 p){return n(p)*.5+n(p*2.1+3.7)*.27+n(p*4.6+9.1)*.15+n(p*9.7)*.08;}';

@@ -1,13 +1,11 @@
-// 断手、断脚和伤口。断口是一圈撕烂的肉，中间戳出两根骨头：断手用骨头夹住刀柄（或磨刀棒），断脚用骨头当假腿撑地。
+// 屠夫身上的伤：器官坏了留下的窟窿，和手脚上的裂口。手脚不会真断。
 // 缝着的肢体快坏时，肉会裂开一块、骨茬往外戳，越伤越大。
 import * as T from 'three';
 import { surface } from './world.js';
 import { weld } from './gun.js';
 import { inst, keep } from './props.js';
 import { J, V } from './rig.js';
-export const LIMBS = ['armL', 'armR', 'legL', 'legR'], CUT = .5; // 断在小臂、小腿的正中
-// par 断的那截骨头，end 原来的手脚；r 断口多粗；low 静止时低于这个高度的都没了
-export const STUB = Object.fromEntries(LIMBS.map(s => { const d = s.slice(-1), arm = s.startsWith('arm'), par = (arm ? 'fore' : 'shin') + d, end = (arm ? 'hand' : 'foot') + d; return [s, { arm, par, end, sx: d === 'L' ? 1 : -1, r: arm ? .046 : .066, low: arm ? 1.03 /* 她小臂的网格正好在 1.00 有一圈，从那里断 */ : T.MathUtils.lerp(J[par].y, J[end].y, CUT), whole: arm ? ['hand' + d, ...[0, 1, 2, 3].flatMap(k => ['finger' + d + k, 'tip' + d + k])] : ['foot' + d, 'toe' + d], q: new T.Quaternion().setFromUnitVectors(V(0, -1, 0), J[end].clone().sub(J[par]).normalize()) }]; }));
+const LIMBS = ['armL', 'armR', 'legL', 'legR'], JOINT = Object.fromEntries(LIMBS.map(s => { const d = s.slice(-1), arm = s.startsWith('arm'), par = (arm ? 'fore' : 'shin') + d, end = (arm ? 'hand' : 'foot') + d; return [s, { par, end, sx: d === 'L' ? 1 : -1, q: new T.Quaternion().setFromUnitVectors(V(0, -1, 0), J[end].clone().sub(J[par]).normalize()) }]; }));
 const geo = (p, ix) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g; };
 // 断口，半径 1，朝 -y：外皮往外翻，边缘撕得长短不一，往里凹，挂着几条肉丝
 function torn() {
@@ -33,10 +31,7 @@ export class Stump {
     for (const o of this.meshes) { o.visible = show; keep(o); o.instanceMatrix.array.fill(0); }
     const put = (o, i, p, q, s) => { o.setMatrixAt(i, m.compose(p, q, s).premultiply(M)); const k = o.id + '.' + i; now.add(k); if (!this.live.has(k)) o.geometry.attributes.wasI.array.set(m.elements, i * 16); }, rod = (i, a, b, r) => { const d = b.clone().sub(a), l = d.length(); put(this.bone, i, a, new T.Quaternion().setFromUnitVectors(V(0, -1, 0), d.divideScalar(l || 1)), V(r, l, r)); };
     LIMBS.forEach((s, n) => {
-      const S = STUB[s], A = B[S.par], E = B[S.end], q = A.q.clone().multiply(S.q), side = V(1, 0, 0).applyQuaternion(q), dir = E.p.clone().sub(A.p).normalize(), c = A.p.clone().lerp(E.p, CUT);
-      if (stub[s]) { put(this.meat, n, c, q, V(S.r, S.r, S.r)); const a0 = c.clone().addScaledVector(dir, -.02), to = S.arm ? V(-S.sx * .021, -.068, .02).applyQuaternion(E.q).add(E.p) : E.p.clone().addScaledVector(dir, .093);
-        if (S.arm) { rod(n * 2, a0.clone().addScaledVector(side, .015), to.clone().addScaledVector(side, .010).addScaledVector(dir, .018), .0085); rod(n * 2 + 1, a0.clone().addScaledVector(side, -.015), to.clone().addScaledVector(side, -.012).addScaledVector(dir, .010), .0075); put(this.clot, n, to, E.q, V(.026, .021, .030)); }
-        else { rod(n * 2, a0.clone().addScaledVector(side, .010), to, .0165); rod(n * 2 + 1, a0.clone().addScaledVector(side, -.024), c.clone().lerp(to, .42).addScaledVector(side, -.030), .0085); } return; }
+      const S = JOINT[s], A = B[S.par], E = B[S.end], q = A.q.clone().multiply(S.q), side = V(1, 0, 0).applyQuaternion(q), dir = E.p.clone().sub(A.p).normalize();
       const g = on[s]; if (!g || g.hp >= .75) return; const w = 1 - g.hp / .75, r = GIRTH[g.k] * (.88 + .12 * g.lv); // 裂口：一块翻出来的肉，戳着骨茬；第二块要伤得更重才有
       // 朝外偏后，从背后看得见；每处一块翻开的肉，扎出三根长短不一的骨茬
       for (const [k, f, x, need] of [[0, .30, .75, 0], [1, .68, .25, .4]]) { const u = (w - need) / (1 - need); if (u <= 0) continue; const out = V(x * S.sx, 0, -Math.sqrt(1 - x * x)).applyQuaternion(q), p = A.p.clone().lerp(E.p, f).addScaledVector(out, r * .80), z = .55 + .6 * u; put(this.clot, 2 + n * 2 + k, p, q, V(r * .75 * z, r * 1.2 * z, r * .75 * z)); for (let b = 0; b < 3; b++) rod(8 + (n * 2 + k) * 3 + b, p.clone().addScaledVector(dir, (b - 1) * .022), p.clone().addScaledVector(out, r * .75 + (.045 + .075 * u) * (1 - .22 * b)).addScaledVector(dir, (b - .7) * .05).addScaledVector(side, (b - 1) * .028), .0105); }

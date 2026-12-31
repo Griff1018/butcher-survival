@@ -15,11 +15,11 @@ export const LEN = 31; // 0 骨盆位移 3 骨盆转 6 躯干转 9 头看向 12 
 const table = (K, t) => { if (t <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (t < K[i][0]) return lerp(K[i - 1][1], K[i][1], soft((t - K[i - 1][0]) / (K[i][0] - K[i - 1][0]))); return K[K.length - 1][1]; };
 // 脚底平放在 (x,z)、绕脚掌抬脚跟 pitch 度时踝关节的位置
 const foot = (x, z, yaw = 0, pitch = 0, lift = 0) => { const p = pitch * D, c = Math.cos(p), s = Math.sin(p), k = p >= 0 ? .088 : -.05, y = .1 * c + k * s, f = k - k * c + .1 * s, a = yaw * D; return [x + Math.sin(a) * f, y + lift, z + Math.cos(a) * f, a, p]; };
-const pose = o => { const r = [...(o.hip || [0, -.08, 0]), ...(o.pel || [0, 0, 0]).map(v => v * D), ...(o.sp || [0, 0, 0]).map(v => v * D), ...(o.head || [0, 0, 0]).map(v => v * D), ...o.L, ...(o.k || [0, .2, 1]), ...o.R, ...foot(...o.fR), ...foot(...o.fL)]; return Float64Array.from(r); };
+export const pose = o => { const r = [...(o.hip || [0, -.08, 0]), ...(o.pel || [0, 0, 0]).map(v => v * D), ...(o.sp || [0, 0, 0]).map(v => v * D), ...(o.head || [0, 0, 0]).map(v => v * D), ...o.L, ...(o.k || [0, .2, 1]), ...o.R, ...foot(...o.fR), ...foot(...o.fL)]; return Float64Array.from(r); };
 
 // ---- 站：她是个优雅的人。脊背挺直、肩膀放松、下巴微抬，重心落在右腿，左脚随意点在前面；
 // 承重侧的胯高、肩低（对立式站姿），双臂自然垂着，刀尖朝下
-const IDLE = pose({ hip: [-.03, -.016, 0], pel: [0, -10, -4], sp: [-4, 7, 6], head: [-3, 5, -3], L: [.27, .85, .1], k: [.12, -.8, .55], R: [-.27, .87, .06], fR: [-.07, -.03, -10], fL: [.12, .1, 24, 6] });
+export const IDLE = pose({ hip: [-.03, -.016, 0], pel: [0, -10, -4], sp: [-4, 7, 6], head: [-3, 5, -3], L: [.27, .85, .1], k: [.12, -.8, .55], R: [-.27, .87, .06], fR: [-.07, -.03, -10], fL: [.12, .1, 24, 6] });
 
 // ---- 急停：朝前进方向伸出一只脚，用脚掌压住地面，胯坐低、上身后仰顶住惯性，手臂被甩向前；停住后弹回站直
 const BRAKE_F = pose({ hip: [0, -.25, -.12], pel: [-6, 20, 0], sp: [10, -14, 0], head: [2, 0, 0], L: [.42, 1.12, .3], k: [.3, .2, 1], R: [-.42, 1.2, .2], fR: [-.13, -.22, -30, 34], fL: [.1, .5, 10, -8] });
@@ -100,6 +100,15 @@ export const ATTACKS = [
     [.2, pose({ hip: [-.02, -.35, .25], pel: [23, -34, 0], sp: [21, -38, 0], head: [6, 0, 0], L: [.08, 1.35, .63], k: [-.05, 0, 1], R: [-.42, 1.18, -.28], fR: [-.2, .56, -4], fL: [.18, -.46, 16, 58] })],
     [.42, IDLE]] },
 ];
+// ---- 空中的五刀，胯和腿另写一套。脚下没有地可以借力，上身往哪边甩，腿就往反方向甩（角动量守恒），劈的时候先反弓再对折
+const legs = (hip, pel, fR, fL) => pose({ hip, pel, fR, fL, L: [0, 0, 0], R: [0, 0, 0] });
+[[[0, legs([.02, -.02, -.04], [4, 26, 5], [-.12, .36, -14, 14, .50], [.17, -.40, 24, 72, .30])], [.07, legs([0, .0, .04], [12, -8, 0], [-.18, -.02, -20, 40, .40], [.20, .02, 22, 40, .42])], [.115, legs([-.02, .01, .06], [14, -34, -6], [-.26, -.42, -34, 74, .32], [.20, .40, 10, 4, .46])], [.17, legs([-.03, .0, .05], [12, -40, -7], [-.28, -.46, -36, 78, .36], [.18, .44, 6, 2, .42])], [.3, legs([0, -.02, 0], [8, -12, 0], [-.15, -.10, -14, 44, .30], [.15, .10, 14, 34, .36])]],
+ [[0, legs([-.03, -.06, 0], [26, -34, 4], [-.14, .16, -16, 34, .56], [.14, .26, 6, 24, .60])], [.065, legs([0, .02, .06], [8, 2, 0], [-.16, -.20, -14, 60, .30], [.16, .28, 12, 20, .58])], [.11, legs([.03, .05, .08], [-12, 32, -4], [-.18, -.46, -10, 78, .24], [.18, .24, 20, 26, .62])], [.17, legs([.04, .05, .07], [-14, 38, -5], [-.18, -.50, -10, 80, .28], [.20, .20, 22, 30, .60])], [.3, legs([0, 0, 0], [2, 10, 0], [-.14, -.12, -10, 46, .26], [.15, .12, 14, 32, .38])]],
+ [[0, legs([.01, .03, .06], [-22, 20, 0], [-.13, -.42, -8, 84, .52], [.15, -.48, 10, 86, .42])], [.05, legs([0, .02, .06], [-8, 6, 0], [-.14, -.10, -8, 50, .50], [.16, -.26, 12, 64, .42])], [.09, legs([0, -.04, .02], [26, -6, 0], [-.16, .46, -8, -6, .50], [.17, .30, 12, 12, .44])], [.13, legs([-.01, -.06, -.02], [38, -16, 0], [-.17, .54, -8, -14, .46], [.18, .38, 12, 4, .38])], [.2, legs([-.01, -.06, -.02], [36, -18, 0], [-.17, .50, -8, -10, .38], [.18, .32, 12, 10, .30])], [.34, legs([0, -.02, 0], [12, -6, 0], [-.14, .18, -10, 22, .24], [.15, -.04, 14, 38, .28])]],
+ [[0, legs([0, -.06, 0], [22, -28, 0], [-.10, .16, -12, 38, .62], [.10, .06, 14, 46, .58])], [.07, legs([0, -.03, 0], [16, 8, -4], [-.16, -.02, -24, 50, .52], [.16, .16, 20, 34, .54])], [.16, legs([0, .02, .02], [6, 26, -6], [-.32, -.36, -36, 74, .32], [.34, .32, 32, 8, .42])], [.22, legs([0, .02, .02], [6, 28, -6], [-.32, -.40, -36, 76, .30], [.34, .34, 32, 6, .38])], [.36, legs([0, -.02, 0], [8, 6, 0], [-.16, -.12, -14, 44, .26], [.16, .12, 14, 30, .32])]],
+ [[0, legs([.02, -.04, -.10], [8, 38, 0], [-.13, .24, -8, 30, .58], [.16, .10, 26, 46, .56])], [.05, legs([0, -.02, .04], [18, 4, 0], [-.14, .40, -6, 10, .56], [.16, -.26, 20, 66, .40])], [.095, legs([-.02, .0, .16], [32, -28, 0], [-.15, .52, -4, 2, .56], [.17, -.50, 12, 86, .42])], [.2, legs([-.02, .0, .17], [34, -32, 0], [-.15, .52, -4, 4, .54], [.17, -.54, 12, 88, .44])], [.42, legs([0, -.02, 0], [10, -8, 0], [-.14, .14, -10, 26, .26], [.15, -.12, 14, 44, .28])]]].forEach((k, i) => ATTACKS[i].air = k);
+// ---- 滑铲：整个人往后压平，往左侧倒，左手撑在身侧的地上顺着滑，刀贴地拖在后面；左腿往前蹬直，右腿折在身下；右手抬着，随时能举枪
+const SLIDE = pose({ hip: [-.02, -.70, -.06], pel: [-28, -10, -7], sp: [-20, 8, -15], head: [6, 2, 5], L: [.50, 1.16, .10], k: [.8, .1, -.45], R: [-.34, 1.42, .34], fR: [-.22, .20, -46, 30], fL: [.10, .70, 8, -24, .02] });
 // ---- 割肉：跨一步蹲下，刀扎进去，拧两下，右手连根扯起来举过头，再按到自己身上
 const kneel = { fR: [-.2, -.3, -24, 52], fL: [.2, .36, 12] };
 export const CARVE = { dur: .95, stab: .17, rip: .5, wear: .72, keys: [
@@ -150,12 +159,13 @@ export class Motion {
     let fall = null; if (ctl.dash) { // 0–.15 秒扑出去，之后身体带着惯性往回甩，再接上跑
       const { t, dir: a, n } = ctl.dash, c = Math.cos(a), s = Math.sin(a), k = s * s, w = 1 - soft((t - .13) / .12); if (t < .25) st = 'dash' + n; const side = s > 0 ? DASH_L : DASH_R, fr = c > 0 ? DASH_F : DASH_B; for (let i = 0; i < LEN; i++) tmp[i] = lerp(tmp[i], lerp(fr[i], side[i], k), w);
       if (t < .14) { const A = c > 0 ? lerp(.86, .78, k) : lerp(.5, .78, k); fall = [c * A, -s * A]; } plant = Math.min(plant, soft((t - .13) / .1)); }
+    if (ctl.slide) { const a = clamp(ctl.slide.dir, -1.4, 1.4), c = Math.cos(a), s = Math.sin(a), j = .006 * Math.sin(this.t * 71); st = 'slide' + ctl.slide.n; tmp.set(SLIDE); for (const o of [21, 26]) { const x = tmp[o], z = tmp[o + 2]; tmp[o] = x * c + z * s; tmp[o + 2] = z * c - x * s; tmp[o + 3] += a; } tmp[4] += a * .75; tmp[7] -= a * .6; tmp[1] += j; tmp[27] += Math.abs(j); /* 地不平，身子跟着颠 */ bent = 0; plant = 1; }
     // 急停的权重是一根欠阻尼的弹簧：压下去、松开、弹过头一点（人被顶得更高更直）、再落定
-    { const S = this.brk ||= { w: 0, v: 0, a: 0 }, on = ctl.skid ? 1 : 0, o = on ? 46 : 19, z = on ? .9 : .76; if (on) S.a = ctl.skid.dir; if (ctl.attack || ctl.air || ctl.dash && ctl.dash.t < .15) S.w = S.v = 0; S.v += (o * o * (on - S.w) - 2 * z * o * S.v) * dt; S.w += S.v * dt; if (on) { st = 'skid'; bent = .6; plant = 1; }
+    { const S = this.brk ||= { w: 0, v: 0, a: 0 }, on = ctl.skid ? 1 : 0, o = on ? 46 : 19, z = on ? .9 : .76; if (on) S.a = ctl.skid.dir; if (ctl.attack || ctl.air || ctl.slide || ctl.dash && ctl.dash.t < .15) S.w = S.v = 0; S.v += (o * o * (on - S.w) - 2 * z * o * S.v) * dt; S.w += S.v * dt; if (on) { st = 'skid'; bent = .6; plant = 1; }
       if (Math.abs(S.w) > .002) { const c = Math.cos(S.a), n = Math.sin(S.a), k = n * n, fr = c > 0 ? BRAKE_F : BRAKE_B, si = n > 0 ? BRAKE_L : BRAKE_R, w = S.w * (on ? 1 : 1 - this.move), wf = Math.max(0, w); for (let i = 0; i < LEN; i++) tmp[i] += (lerp(fr[i], si[i], k) - tmp[i]) * (i >= 21 ? wf : w); if (!on) tmp[c > 0 && k < .5 || n > 0 && k >= .5 ? 27 : 22] += .2 * wf * (1 - wf); } }
     // 奔跑中的小动作：隔一两秒来一个，不连着重复。优雅地转刀、抛刀、原地旋身，也会神经质地拧脖子、仰头张臂
     { const F = this.fl ||= { k: 0, t: 0, d: 1, n: 1, s: 1, wait: 1.2, last: 0 }, ok = st === 'run' && speed > 6 && !ctl.hone && !ctl.skid && !ctl.attack && !ctl.dash && !ctl.land; this.twirl ||= 0; this.toss ||= 0;
-      if (!ok) { F.k = 0; F.wait = Math.max(F.wait, .45); } else if (!F.k && (F.wait -= dt) <= 0) { do F.k = 1 + Math.floor(Math.random() * 5); while (F.k === F.last || ctl.stub?.armL && F.k < 3 /* 没有左手，转不了也抛不了刀 */); F.last = F.k; F.t = 0; F.s = Math.random() < .5 ? -1 : 1; F.n = 1 + (Math.random() * 2 | 0); F.d = [0, .32 + .2 * F.n, .72, .85, 1.05, .5][F.k] * (.9 + Math.random() * .25); this.cue = F.k; }
+      if (!ok) { F.k = 0; F.wait = Math.max(F.wait, .45); } else if (!F.k && (F.wait -= dt) <= 0) { do F.k = 1 + Math.floor(Math.random() * 5); while (F.k === F.last); F.last = F.k; F.t = 0; F.s = Math.random() < .5 ? -1 : 1; F.n = 1 + (Math.random() * 2 | 0); F.d = [0, .32 + .2 * F.n, .72, .85, 1.05, .5][F.k] * (.9 + Math.random() * .25); this.cue = F.k; }
       if (F.k) { F.t += dt / F.d; const u = Math.min(1, F.t), e = soft(u / .22) * (1 - soft((u - .74) / .26)), to = (o, a, w = e) => a.forEach((q, i) => { tmp[o + i] = lerp(tmp[o + i], q, w); });
         if (F.k === 1) { this.twirl = 2 * Math.PI * F.n * soft(u * .5 + .5 * soft(u)); to(12, [.36, 1.16, .3, .15, .5, .85]); to(11, [.16 * F.s]); }
         else if (F.k === 2) { to(12, [.24, 1.22 + .1 * Math.sin(u * Math.PI), .36, .05, .75, .65]); const w = clamp((u - .2) / .56, 0, 1); this.toss = 1.9 * w * (1 - w); this.twirl = 4 * Math.PI * w; to(9, [-.42, .22, .12]); }
@@ -167,12 +177,12 @@ export class Motion {
     // 磨刀：刀横在胸前，右手的棒沿着刃一下一下刮
     this.hw = (this.hw || 0) + ((ctl.hone ? 1 : 0) - (this.hw || 0)) * (1 - Math.exp(-dt * 16)); if (this.hw > .003) { this.ht = (this.ht || 0) + dt; const a = this.ht * 15, c = Math.cos(a), w = this.hw, h = [.1, 1.22 + .015 * c, .36, -1, .22, .25, -.12 - .13 * c, 1.3 + .05 * c, .4]; for (let i = 0; i < 9; i++) tmp[12 + i] = lerp(tmp[12 + i], h[i], w); tmp[6] = lerp(tmp[6], .12, w); tmp[7] = lerp(tmp[7], -.1 + .07 * c, w); tmp[9] = lerp(tmp[9], .2, w); this.stroke = Math.floor(a / Math.PI); }
     if (ctl.attack) {
-      const A = ATTACKS[ctl.attack.id], t = ctl.attack.t, out = soft((t - A.chain) / (A.dur - A.chain)); st = 'atk' + ctl.attack.n; const low = ctl.air ? .92 : this.move * .85;
-      for (let i = 0; i < LEN; i++) { const p = sample(A.keys, t - LAG(i), i); tmp[i] = lerp(LOWER(i) ? lerp(p, tmp[i] + (i < 3 ? p * .35 : 0), i === 0 ? 0 : low) : i < 6 ? lerp(p, tmp[i], low * .5) : p, tmp[i], out); }
+      const A = ATTACKS[ctl.attack.id], t = ctl.attack.t, out = soft((t - A.chain) / (A.dur - A.chain)); st = 'atk' + ctl.attack.n; const low = ctl.attack.exec ? 0 : ctl.air ? .92 : this.move * .85; /* 处决时两脚按动作站定，不跟着跑 */ if (st !== this.state) this.sky = ctl.air ? 1 : 0; this.sky += ((ctl.air ? 1 : 0) - this.sky) * (1 - Math.exp(-dt * 24)); const sky = A.air ? this.sky : 0;
+      for (let i = 0; i < LEN; i++) { const p = sample(A.keys, t - LAG(i), i); let q = LOWER(i) ? lerp(p, tmp[i] + (i < 3 ? p * .35 : 0), i === 0 ? 0 : low) : i < 6 ? lerp(p, tmp[i], low * .5) : p; if (i < 6 || i >= 21) { if (ctl.slide) q = lerp(p, tmp[i], i >= 3 && i < 6 ? .75 : 1); else if (sky > .001) q = lerp(q, sample(A.air, t, i), sky); } tmp[i] = lerp(q, tmp[i], out); }
       if (A.spin) this.spin = soft((t - A.spin[0]) / (A.spin[1] - A.spin[0])) * Math.PI * 2; bent = .4;
     }
     // 瞄准：刀引到身后，手臂绷着，脚下照跑
-    this.aw = (this.aw || 0) + ((ctl.aim ? 1 : 0) - (this.aw || 0)) * (1 - Math.exp(-dt * 24)); if (this.aw > .003 && !ctl.attack) { const q = ATTACKS[0].keys[0][1], w = this.aw, b = this.kickback = (this.kickback || 0) * Math.exp(-dt * 9), up = -(ctl.look || 0) * .45; for (let i = 12; i < 18; i++) tmp[i] = lerp(tmp[i], q[i], w * .8); const g = [.10, -.42, 0, .04, -.55, 0]; for (let i = 0; i < 3; i++) { tmp[6 + i] = lerp(tmp[6 + i], g[i] - (i ? 0 : b * .36), w); tmp[3 + i] = lerp(tmp[3 + i], g[3 + i] * .5, w); } tmp[18] = lerp(tmp[18], -.13, w); tmp[19] = lerp(tmp[19], 1.34 + up + b * .30, w); tmp[20] = lerp(tmp[20], .60 - b * .30, w); }
+    this.aw = (this.aw || 0) + ((ctl.aim ? 1 : 0) - (this.aw || 0)) * (1 - Math.exp(-dt * (ctl.aim ? 42 : 24) * (ctl.quick || 1))); /* quick：瞄准时世界慢下来，抬枪的手不跟着慢 */ this.palm = (this.palm || 0) + ((ctl.slide && !ctl.attack && !ctl.guard && !ctl.hone ? 1 : 0) - (this.palm || 0)) * (1 - Math.exp(-dt * 24)); /* 滑铲时左手撑地；挥刀、架刀、磨刀要用左手，就暂时离地 */ if (this.aw > .003 && !ctl.attack) { const q = ATTACKS[0].keys[0][1], w = this.aw, b = this.kickback = (this.kickback || 0) * Math.exp(-dt * 9), up = -(ctl.look || 0) * .45; if (!ctl.slide) for (let i = 12; i < 18; i++) tmp[i] = lerp(tmp[i], q[i], w * .8); const g = [.10, -.42, 0, .04, -.55, 0]; if (ctl.slide) tmp[6] -= b * .2; else for (let i = 0; i < 3; i++) { tmp[6 + i] = lerp(tmp[6 + i], g[i] - (i ? 0 : b * .36), w); tmp[3 + i] = lerp(tmp[3 + i], g[3 + i] * .5, w); } tmp[18] = lerp(tmp[18], -.13, w); tmp[19] = lerp(tmp[19], 1.34 + up + b * .30, w); tmp[20] = lerp(tmp[20], .60 - b * .30, w); }
     // 弹反：刀横着架到脸前，另一只手抵住刀背；架住的一瞬往外弹开
     this.gw = (this.gw || 0) + ((ctl.guard ? 1 : 0) - (this.gw || 0)) * (1 - Math.exp(-dt * (ctl.guard ? 70 : 16))); this.clang = (this.clang || 0) * Math.exp(-dt * 7); if (this.gw > .003 && !ctl.attack) { const w = this.gw, c = this.clang, h = [.20 + .30 * c, 1.44 + .16 * c, .42 - .10 * c, -1, .30 + .5 * c, .10, -.16 - .22 * c, 1.36, .40]; for (let i = 0; i < 9; i++) tmp[12 + i] = lerp(tmp[12 + i], h[i], w); tmp[1] = lerp(tmp[1], -.13, w); tmp[6] = lerp(tmp[6], .10 - .3 * c, w); tmp[7] = lerp(tmp[7], -.22 + .4 * c, w); tmp[9] = lerp(tmp[9], .06, w); }
     // 疯：装了别人的心之后，头会突然一歪、肩膀一抽，然后慢慢正回来；越疯越频繁
@@ -180,7 +190,7 @@ export class Motion {
     if (ctl.carve) { const t = ctl.carve.t, out = soft((t - .8) / .15); st = 'atkC' + ctl.carve.n; bent = .2; for (let i = 0; i < LEN; i++) tmp[i] = lerp(sample(CARVE.keys, t - LAG(i), i), tmp[i], out); }
     this.armW = (this.armW || 0) + ((st === 'run' && !ctl.hone && !ctl.aim && !(this.fl.k && this.fl.k !== 3) ? 1 : 0) - (this.armW || 0)) * (1 - Math.exp(-dt * 18));
     // 换状态时带着原来的惯性过去，不跳
-    if (st !== this.state) { for (let i = 0; i < LEN; i++) off[i] = v[i] - tmp[i]; this.state = st; } const de = Math.exp(-dt * (st.startsWith('atk') ? 60 : st.startsWith('dash') ? 55 : st === 'slam' || st === 'drive' ? 50 : st === 'air' ? 26 : 18)); for (let i = 0; i < LEN; i++) { off[i] *= de; v[i] = tmp[i] + off[i]; }
+    if (st !== this.state) { for (let i = 0; i < LEN; i++) off[i] = v[i] - tmp[i]; this.state = st; } const de = Math.exp(-dt * (st.startsWith('atk') ? 60 : st.startsWith('dash') ? 55 : st.startsWith('slide') ? 24 : st === 'slam' || st === 'drive' ? 50 : st === 'air' ? 26 : 18)); for (let i = 0; i < LEN; i++) { off[i] *= de; v[i] = tmp[i] + off[i]; }
     this.step(dt, ctl, st);
     // 身体向加速度方向倾：地面反力要穿过重心，倾角 = atan(a/g)，人能做到的约 25°
     // 用弹簧跟随，所以会过头再回来；冲刺时弹簧很硬，几帧之内就扑倒
@@ -200,9 +210,7 @@ export class Motion {
   }
   solve(v, dt, ctl) {
     const B = this.her.b, T0 = euler(this.tilt.x, 0, this.tilt.z), ground = (1 - this.move) * (ctl.dash || ctl.air || ctl.slam ? 0 : 1), plant = this.plant ?? 1, Ti = Q().slerp(T0.clone().invert(), plant); let rise = 0; for (const o of [21, 26]) rise = Math.max(rise, .1 - V(v[o], v[o + 1], v[o + 2]).applyQuaternion(T0).y); rise *= 1 - plant;
-    // 断脚：踩在断的那条腿上时，胯往那边沉一下
-    const M = this.limp ||= { L: 0, R: 0 }; for (const [s, o] of [['L', 26], ['R', 21]]) { const w = ctl.stub?.['leg' + s] && !ctl.air && !ctl.dash ? this.move * clamp(1.15 - (v[o + 1] - .1) / .14, 0, 1) : 0; M[s] += (w - M[s]) * (1 - Math.exp(-dt * 22)); }
-    const hipQ = euler(clamp(v[3], -.5, .8), v[4], clamp(v[5] - .11 * M.L + .11 * M.R, -.4, .4)), hipP = V(v[0] + this.bal.x, J.hips.y + v[1], v[2] + this.bal.z); hipP.y -= .05 * (M.L + M.R); hipP.z -= Math.sin(this.tilt.x) * .42 * plant; hipP.x += Math.sin(this.tilt.z) * .42 * plant;
+    const hipQ = euler(clamp(v[3], -.5, .8), v[4], clamp(v[5], -.4, .4)), hipP = V(v[0] + this.bal.x, J.hips.y + v[1], v[2] + this.bal.z); hipP.z -= Math.sin(this.tilt.x) * .42 * plant; hipP.x += Math.sin(this.tilt.z) * .42 * plant;
     // 两只脚都够得到地：够不到就把骨盆放低
     const legs = [['R', 21], ['L', 26]].map(([s, o]) => ({ s, o, r: this.rest[s], A: V(v[o], v[o + 1], v[o + 2]).applyQuaternion(Ti), off: J['thigh' + s].clone().sub(J.hips).applyQuaternion(hipQ) }));
     for (const l of legs) { const m = (l.r.l1 + l.r.l2) * .992, H = l.off.clone().add(hipP), d = Math.hypot(H.x - l.A.x, H.z - l.A.z), y = l.A.y + Math.sqrt(Math.max(.02, m * m - d * d)); if (H.y > y) hipP.y -= H.y - y; }
@@ -213,19 +221,27 @@ export class Motion {
     const want = T0.clone().invert().multiply(euler(v[9] + (ctl.look || 0) * .5, v[10], v[11])), rel = chQ.clone().invert().multiply(want), E = new T.Euler().setFromQuaternion(rel, 'YXZ'), hx = clamp(E.x, -.9, .75), hy = clamp(E.y, -1.3, 1.3), hz = clamp(E.z, -.5, .5), nkQ = chQ.clone().multiply(euler(hx * .4, hy * .4, hz * .4)), nkP = on('neck', 'chest', chP, chQ), hdQ = nkQ.clone().multiply(euler(hx * .6, hy * .6, hz * .6)), hdP = on('head', 'neck', nkP, nkQ);
     put('neck', nkP, nkQ); put('head', hdP, hdQ); put('tag', on('tag', 'chest', chP, chQ), chQ.clone().multiply(euler(-clamp(sp + v[3], 0, .6) * .8, 0, 0)));
     // ---- 手臂
+    let T0i = null;
     const inChest = p => V(p[0], p[1], p[2]).sub(J.chest).applyQuaternion(chQ).add(chP), iq = chQ.clone().invert();
     const out = p => { const l = p.clone().sub(chP).applyQuaternion(iq).add(J.chest); if (l.y < 1.47 && l.y > .74) { const ax = .235, az = .2, d = Math.hypot(l.x / ax, l.z / az); if (d < 1) { const k = 1 / Math.max(d, .15); l.x *= k; l.z *= k; } } return l.sub(J.chest).applyQuaternion(chQ).add(chP); };
     for (const [s, o] of [['L', 12], ['R', 18]]) {
       const r = this.rest[s], g = inChest([v[o], v[o + 1], v[o + 2]]), clP = on('clav' + s, 'chest', chP, chQ), S0 = J['up' + s].clone().sub(J.chest).applyQuaternion(chQ).add(chP), dir = g.clone().sub(S0).applyQuaternion(iq).normalize();
+      // 滑铲：左手的落点按地面算，右手按肩膀往前伸，都不跟着后仰的胸口走
+      const pw = this.palm || 0; if (pw > .003) { const a = this.aw || 0; g.lerp(s === 'L' ? V(S0.x + .27, .055, S0.z + .06) : V(S0.x + lerp(-.10, .05, a), S0.y + lerp(.10, -.02 - (ctl.look || 0) * .45 + (this.kickback || 0) * .22, a), S0.z + lerp(.38, .51 - (this.kickback || 0) * .16, a)), pw); dir.copy(g).sub(S0).applyQuaternion(iq).normalize(); }
       const el = Math.acos(clamp(-dir.y, -1, 1)), raise = Math.max(0, el - .52) / 3, prot = clamp(dir.z * .22 - (dir.x * r.sx < 0 ? dir.x * r.sx * .25 : 0), -.2, .4), clQ = chQ.clone().multiply(euler(0, -r.sx * prot, r.sx * Math.min(raise, .7) * .75)), S = on('up' + s, 'clav' + s, clP, clQ);
-      const grip = V(-r.sx * .021, -.068, .02), kd = s === 'L' ? V(v[15], v[16], v[17]).normalize().applyQuaternion(chQ) : null; let W = out(g.clone()), hq, El, fd; const pole = V(r.sx * .75, -.62, -.45).lerp(this.run.pole[s], this.armW).applyQuaternion(chQ);
+      const grip = V(-r.sx * .021, -.068, .02), kd = s === 'L' ? V(v[15], v[16], v[17]).normalize().applyQuaternion(chQ) : null; if (kd && pw > .003) kd.lerp(V(.30, .02, -1), pw).normalize(); let W = out(g.clone()), hq, El, fd; const pole = V(r.sx * .75, -.62, -.45).lerp(this.run.pole[s], this.armW).applyQuaternion(chQ);
       for (let it = 0; it < 2; it++) {
         const a = W.clone().sub(S), n = clamp(a.length(), .16, (r.a1 + r.a2) * .992); a.normalize(); W.copy(S).addScaledVector(a, n); const x = (r.a1 ** 2 - r.a2 ** 2 + n * n) / (2 * n), h = Math.sqrt(Math.max(0, r.a1 ** 2 - x * x)), p = pole.clone().addScaledVector(a, -pole.dot(a)).normalize(); El = S.clone().addScaledVector(a, x).addScaledVector(p, h); fd = W.clone().sub(El).normalize();
         // 刀与前臂的夹角受腕限制（尺偏 30°、桡偏 20°，加上握刀的斜度）
         const z = kd ? kd.clone() : V(0, .75, .55).applyQuaternion(chQ), c = clamp(Math.acos(clamp(z.dot(fd), -1, 1)), .62, 2.1), side = z.addScaledVector(fd, -z.dot(fd)); if (side.lengthSq() < 1e-4) side.copy(Y).addScaledVector(fd, -fd.y); side.normalize(); const k = fd.clone().multiplyScalar(Math.cos(c)).addScaledVector(side, Math.sin(c)), f = fd.clone().addScaledVector(k, -fd.dot(k)).normalize(), yv = f.negate(); hq = Q().setFromRotationMatrix(m4.makeBasis(V().crossVectors(yv, k), yv, k));
         if (!it) W = out(g.clone().sub(grip.clone().applyQuaternion(hq)).lerp(W, .15));
       }
-      const up = out(El); put('clav' + s, clP, clQ); put('up' + s, S, basis(up.clone().sub(S), pole).multiply(r.up)); put('fore' + s, up, basis(W.clone().sub(up), pole).multiply(r.fore)); put('hand' + s, W, hq);
+      // 举枪：枪管就是右小臂，所以小臂直接对准准心方向，手肘在肩膀前下方偏外。kickback 往上顶
+      let up = out(El); if (s === 'R' && this.aw > .003 && !ctl.attack) {
+        const a = this.aw * this.aw * (3 - 2 * this.aw), y = clamp(ctl.aimDir || 0, -1.2, 1.2), e = clamp(ctl.look || 0, -.35, .12) - (this.kickback || 0) * .45, D = V(Math.sin(y) * Math.cos(e), -Math.sin(e), Math.cos(y) * Math.cos(e)).applyQuaternion(T0i ||= T0.clone().invert()), back = (this.kickback || 0) * .35, e1 = V(-.42, -.52 - back * .4, .74 - back).applyQuaternion(T0i).normalize();
+        up = S.clone().addScaledVector(up.clone().sub(S).normalize().lerp(e1, a).normalize(), r.a1); fd = W.clone().sub(up).normalize().lerp(D, a).normalize(); W = up.clone().addScaledVector(fd, r.a2);
+      }
+      put('clav' + s, clP, clQ); put('up' + s, S, basis(up.clone().sub(S), pole).multiply(r.up)); put('fore' + s, up, basis(W.clone().sub(up), pole).multiply(r.fore)); put('hand' + s, W, hq);
       for (let k = 0; k < 4; k++) { const c = 1.15 + k * .06, fq = hq.clone().multiply(euler(0, 0, -r.sx * c)), fp = on('finger' + s + k, 'hand' + s, W, hq); put('finger' + s + k, fp, fq); put('tip' + s + k, on('tip' + s + k, 'finger' + s + k, fp, fq), hq.clone().multiply(euler(0, 0, -r.sx * (c + 1.35)))); }
       const at = grip.clone().applyQuaternion(hq).add(W);
       if (s === 'L') { const tw = this.twirl || 0, kq = hq.clone().multiply(euler(tw, 0, 0)).multiply(TURNK), kp = at.clone().add(V(-r.sx * -.03 * Math.min(1, Math.abs(Math.sin(tw / 2)) * 3), 0, 0).applyQuaternion(hq)).add(V(0, this.toss || 0, 0)).add(V(-.165, 0, 0).applyQuaternion(kq)); put('knife', kp, kq.clone().multiply(this.k0)); this.grip.copy(at).applyQuaternion(T0); this.grip.y += rise; this.heel.copy(kp).add(V(.09, 0, 0).applyQuaternion(kq)).applyQuaternion(T0); this.heel.y += rise; this.tip.copy(kp).add(V(-.2 - (this.ext || 0), 0, 0).applyQuaternion(kq)).applyQuaternion(T0); this.tip.y += rise; }

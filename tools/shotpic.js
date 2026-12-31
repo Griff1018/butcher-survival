@@ -1,0 +1,7 @@
+// 开枪分镜。shotPic([第几帧…], 侧面看就传镜头偏移)
+const c = document.getElementById('c'); let s = null;
+window.shotPic = (F = [1, 3, 5, 8, 14, 40], view = null) => {
+  const G = window.G, P = G.P; s ||= document.createElement('canvas'); if (!s.parentNode) document.body.append(s); s.width = 1920; s.height = 720; const x = s.getContext('2d'); G.hold = true; G.reset(); G.live = true; G.god = true; G.events.next = 1e9; G.run.t = 200; P.yaw = Math.PI; P.pitch = .1; P.demo = { wish: null }; const go = n => { for (let i = 0; i < n; i++) { G.simulate(1 / 60); if (i > n - 3) G.draw(1 / 60); } }; go(30); for (const e of [...G.foes.list]) G.foes.take(e); P.x.set(0, 0, 8); for (let i = 0; i < 3; i++) { const e = G.foes.put('runner', (i - 1) * 1.1, 2.5 - (i % 2)); if (e) e.cool = 9; } go(6); G.press('aim'); for (let i = 0; i < 40 && !P.aiming; i++) go(1); go(18); const n0 = P.shells; G.shoot();
+  let n = 0, k = 0; for (const q of F) { go(q - k); k = q; if (view) { G.cam.position.set(P.x.x + view[0], view[1], P.x.z + view[2]); G.cam.lookAt(P.x.x, 1.2, P.x.z - 2.6); G.cam.updateMatrixWorld(); G.post.first = true; G.draw(1e-5); } x.drawImage(c, c.width * (view ? .12 : .1), c.height * .22, c.width * .62, c.height * .62, n % 3 * 640, (n / 3 | 0) * 360, 640, 360); n++; }
+  s.style.cssText = 'position:fixed;left:50%;top:0;max-height:100vh;width:100vw;transform:translateX(-50%);z-index:99999;display:block'; return [n0, P.shells, Object.values(G.shot.live).map(l => l.length)];
+};

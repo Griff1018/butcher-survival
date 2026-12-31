@@ -2,7 +2,7 @@
 // 越杀越疯：半垂眼浅笑 → 睁大 → 咧嘴 → 满口尖牙；挨打会闭眼咬牙。没有倒计时条：字上的血从鲜红干到发黑，干透就断。
 import * as T from 'three';
 import { V, J } from './rig.js';
-export const RANKS = [[3, '见血'], [8, '连斩'], [16, '杀红了眼'], [28, '大开杀戒'], [45, '血流成河'], [70, '屠场']];
+export const RANKS = [[3, '见血'], [8, '连斩'], [16, '嗜杀'], [28, '大开杀戒'], [45, '血流成河'], [70, '屠场']];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), R = (a, b) => a + Math.random() * (b - a);
 export class Streak {
   constructor(gl, scene, her, el) {

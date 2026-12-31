@@ -1,10 +1,11 @@
 // 血肉祭坛和拴住她的那根桩：这里只管长什么样；谁来献祭、什么时候断，都在 events.js
 import * as T from 'three';
+import { limb, weld } from './gun.js';
 import { surface } from './world.js';
 import { nets, mix, ball, bone, cut } from './figure.js';
 import { lump } from './grafts.js';
-import { rope } from './hook.js';
 import { V, rnd, geoOf, inst, keep, hide, reachArm } from './props.js';
+const rope = () => weld([0, 2.1, 4.2].map(a => limb([0, .33, .67, 1].map(y => [Math.cos(a + y * 4.2) * .014, y - .5, Math.sin(a + y * 4.2) * .014]), t => .013 + .004 * Math.sin(t * 6.28 + a), 8, 6))); // 三股拧在一起，每节接着上一节拧
 // 坛：一堆叠在一起的人，中间塌下去一个坑，坑里一颗还在跳的心
 const mound = () => geoOf(nets((x, y, z) => {
   let d = ball(x, y, z, 0, .12, 0, 1.0, .62, 1.0); d = mix(d, ball(x, y, z, 0, .62, 0, .62, .36, .62), .18); if (d > .6) return d;

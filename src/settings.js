@@ -16,7 +16,7 @@ S.tier = Math.min(TIERS.length - 1, Math.max(0, S.tier)); S.blur = Math.min(2, M
 export const settings = S;
 // group：画面、声音、手感，一次只摆一组
 export function panel(el, change, group) {
-  const rows = { 手感: [['转视角', 'sens', SENS.map(m => m[0])]], 声音: [['音乐', 'music', VOLS.map(m => m[0])], ['环境声', 'amb', VOLS.map(m => m[0])]], 画面: [['画质', 'tier', TIERS.map(t => t.name)], ['动态模糊', 'blur', BLURS.map(b => b[0])], ['卡顿时降分辨率', 'auto', ['关', '开']], ['显示帧率', 'fps', ['关', '开']]] }[group];
+  const rows = { 手感: [['视角灵敏度', 'sens', SENS.map(m => m[0])]], 声音: [['音乐', 'music', VOLS.map(m => m[0])], ['环境声', 'amb', VOLS.map(m => m[0])]], 画面: [['画质', 'tier', TIERS.map(t => t.name)], ['动态模糊', 'blur', BLURS.map(b => b[0])], ['自动降低分辨率', 'auto', ['关', '开']], ['显示帧率', 'fps', ['关', '开']]] }[group];
   for (const [label, key, names] of rows) {
     const r = document.createElement('div'); r.className = 'opt'; r.setAttribute('role', 'group'); r.setAttribute('aria-label', label); const l = document.createElement('span'); l.textContent = label; r.append(l);
     const bs = names.map((n, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => { S[key] = i; localStorage.setItem('settings', JSON.stringify(S)); show(); change(); b.blur(); }; r.append(b); return b; }), show = () => bs.forEach((b, i) => b.setAttribute('aria-pressed', i === S[key])); show(); el.append(r);

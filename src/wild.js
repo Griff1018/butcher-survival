@@ -15,8 +15,8 @@ function lump() {
 let geo = null;
 export class Growth { // list：[x, y, z, 大小, 什么时候开始长, 朝向]
   constructor(group, list) { geo ||= lump(); this.list = list; this.o = new T.Object3D(); const m = this.mesh = new T.InstancedMesh(geo, Growth.mat ||= surface('growth'), list.length); m.receiveShadow = true; m.castShadow = false; m.frustumCulled = false; group.add(m); this.i = 0; for (let i = 0; i < list.length; i++) this.put(i, 0); }
-  put(i, t) { const [x, y, z, s, at, a] = this.list[i], o = this.o, k = s * soft((rotten.value - at) / .22) * (1 + .025 * Math.sin(t * 1.7 + i * 2.1)); o.position.set(x, y, z); o.rotation.set(0, a, 0); o.scale.set(k, k * (1 + .03 * Math.sin(t * 2.3 + i)), k); o.updateMatrix(); this.mesh.setMatrixAt(i, o.matrix); }
-  update(t) { for (let n = Math.ceil(this.list.length / 3); n--;) this.put(this.i = (this.i + 1) % this.list.length, t); this.mesh.instanceMatrix.needsUpdate = true; }
+  put(i, t) { const [x, y, z, s, at, a] = this.list[i], o = this.o, k = s * soft((rotten.value + .75 * (this.more || 0) - at) / .22) * (1 + .35 * (this.more || 0)) * (1 + .025 * Math.sin(t * 1.7 + i * 2.1)); o.position.set(x, y, z); o.rotation.set(0, a, 0); o.scale.set(k, k * (1 + .03 * Math.sin(t * 2.3 + i)), k); o.updateMatrix(); this.mesh.setMatrixAt(i, o.matrix); }
+  update(t, more = 0) { this.more = more; for (let n = Math.ceil(this.list.length / 3); n--;) this.put(this.i = (this.i + 1) % this.list.length, t); this.mesh.instanceMatrix.needsUpdate = true; }
 }
 // 室内：墙上、柱脚、桌脚
 export function indoor(group, [cx, cz], cols, door) {

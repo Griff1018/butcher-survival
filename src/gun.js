@@ -27,13 +27,13 @@ export class Gun {
   constructor(scene, her) {
     this.her = her; const g = build(), inst = (geo, m, n) => { geo.setAttribute('wasI', new T.InstancedBufferAttribute(new Float32Array(n * 16), 16).setUsage(T.DynamicDrawUsage)); const o = new T.InstancedMesh(geo, m, n); o.instanceMatrix.setUsage(T.DynamicDrawUsage); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.visible = false; scene.add(o); return o; };
     this.meshes = [inst(g.bone, surface('bone'), 1), inst(g.meat, surface('sinew'), 1)]; const sg = new T.ConeGeometry(.014, .15, 5, 2); { const P = sg.attributes.position; for (let i = 0; i < P.count; i++) P.setX(i, P.getX(i) + .012 * Math.sin(P.getY(i) * 40)); sg.computeVertexNormals(); } this.N = 72; this.shard = inst(sg, surface('bone'), this.N); this.shard.castShadow = false; this.shard.count = this.N; this.shard.instanceMatrix.array.fill(0); this.fly = []; this.i = 0;
-    this.bodies = [...this.meshes, this.shard].map(mesh => ({ mesh, inst: true })); this.rest = new T.Quaternion().setFromUnitVectors(Y, J.handR.clone().sub(J.foreR).normalize()); this.w = 0; this.v = 0; this.back = 0; this.m = new T.Matrix4(); this.tip = V(); this.fresh = true; this.o = new T.Object3D();
+    this.bodies = [...this.meshes, this.shard].map(mesh => ({ mesh, inst: true })); this.rest = new T.Quaternion().setFromUnitVectors(Y, J.handR.clone().sub(J.foreR).normalize()); this.w = 0; this.v = 0; this.back = 0; this.grip = this.turn = 0; this.m = new T.Matrix4(); this.spin = new T.Matrix4(); this.tip = V(); this.fresh = true; this.o = new T.Object3D();
   }
-  clear() { this.fly = []; this.w = this.v = this.back = 0; this.shard.instanceMatrix.array.fill(0); this.shard.instanceMatrix.needsUpdate = true; }
+  clear() { this.fly = []; this.w = this.v = this.back = this.grip = this.turn = 0; this.shard.instanceMatrix.array.fill(0); this.shard.instanceMatrix.needsUpdate = true; }
   // on：举着枪。长出来带一点弹性，收回去是干脆地缩掉
   update(dt, real, on) {
-    this.v += ((on ? 1 : 0) - this.w) * (on ? 620 : 420) * real - this.v * (on ? 30 : 40) * real; this.w = Math.max(0, this.w + this.v * real); this.back *= Math.exp(-real * 13); const show = this.w > .04, B = this.her.b.foreR, q = B.q.clone().multiply(this.rest), k = this.w, p = V(0, .03 + this.back * .10, 0).applyQuaternion(q).add(B.p); this.m.compose(p, q, V(.35 + .65 * k, Math.max(.05, k), .35 + .65 * k)).premultiply(this.her.root.matrixWorld); this.tip.set(0, -.78, .008).applyMatrix4(this.m);
-    for (const o of this.meshes) { o.visible = show; if (!show) continue; const W = o.geometry.attributes.wasI; W.array.set(o.instanceMatrix.array); o.setMatrixAt(0, this.m); if (this.fresh) W.array.set(o.instanceMatrix.array); W.needsUpdate = o.instanceMatrix.needsUpdate = true; } this.fresh = !show;
+    this.v += ((on ? 1 : 0) - this.w) * (on ? 620 : 420) * real - this.v * (on ? 30 : 40) * real; this.w = Math.max(0, this.w + this.v * real); this.back *= Math.exp(-real * 13); const show = this.w > .04, B = this.her.b.foreR, q = B.q.clone().multiply(this.rest), k = this.w, p = V(0, .03 + this.back * .10, 0).applyQuaternion(q).add(B.p); const g = 1 - .17 * this.grip; this.turn = this.grip >= this.turn ? this.grip : this.turn > .99 ? 0 : this.turn * Math.exp(-real * 22); /* 锁满正好转一整圈，归零看不出来 */ this.m.compose(p, q, V((.35 + .65 * k) * g, Math.max(.05, k) * (1 + .07 * this.grip), (.35 + .65 * k) * g)).premultiply(this.her.root.matrixWorld); this.tip.set(0, -.78, .008).applyMatrix4(this.m);
+    for (const o of this.meshes) { o.visible = show; if (!show) continue; const W = o.geometry.attributes.wasI; W.array.set(o.instanceMatrix.array); o.setMatrixAt(0, this.spin.makeRotationY(this.turn * 6.2832 * (o === this.meshes[0] ? 1 : -1)).premultiply(this.m)); /* 每锁一格，骨管拧三分之一圈，筋肉反着拧 */ if (this.fresh) W.array.set(o.instanceMatrix.array); W.needsUpdate = o.instanceMatrix.needsUpdate = true; } this.fresh = !show;
     const S = this.shard, W = S.geometry.attributes.wasI, o = this.o; S.visible = this.fly.length > 0; if (!S.visible) return; W.array.set(S.instanceMatrix.array);
     this.fly = this.fly.filter(f => { f.t += dt; const s = f.t * 74, done = s > f.d; if (done && f.t > f.d / 74 + .02) { S.instanceMatrix.array.fill(0, f.i * 16, f.i * 16 + 16); W.array.fill(0, f.i * 16, f.i * 16 + 16); return false; } o.position.copy(f.x).addScaledVector(f.v, Math.min(s, f.d)); o.quaternion.setFromUnitVectors(V(0, 1, 0), f.v); o.rotateY(f.i); o.scale.setScalar(f.s); o.updateMatrix(); S.setMatrixAt(f.i, o.matrix); if (f.n) { W.array.set(o.matrix.elements, f.i * 16); f.n = false; } return true; }); W.needsUpdate = S.instanceMatrix.needsUpdate = true;
   }
@@ -44,6 +44,13 @@ export class Gun {
       line.sort((p, q) => p[0] - q[0]); for (const [t, m] of line.slice(0, 2)) { hits.set(m, (hits.get(m) || 0) + (n ? .6 : 1) * (1 - .55 * Math.max(0, Math.min(1, (t - 4) / 11)))); if (++n > 1) far = Math.max(.5, t); }
       const s = this.i = (this.i + 1) % this.N; this.fly = this.fly.filter(f => f.i !== s); this.fly.push({ i: s, x, v: d, d: far, t: 0, s: rnd(.7, 1.5), n: true }); }
     return hits;
+  }
+  // 独头弹：从镜头正中一条直线穿过去，路上每只都打中。eye(m) 给出弱点的位置和半径，线经过它就记进 sight
+  slug(O, D, near, foes, world, eye) {
+    this.back = 1; const p = V(), hits = new Map(), sight = new Set(), line = []; let far = 34; for (let s = near + .4; s < far; s += .3) { p.copy(O).addScaledVector(D, s); const c = { x: p.x, z: p.z }; world.collide(c, .02); if (p.y < .02 || p.y > 7 || Math.hypot(c.x - p.x, c.z - p.z) > .01) { far = s; break; } }
+    const flat = Math.hypot(D.x, D.z) || 1; for (const m of foes) { const E = eye(m); let t = null; if (E) { const s = p.copy(E.x).sub(O).dot(D); if (s > near * .6 && s < far + 1 && Math.sqrt(Math.max(0, p.lengthSq() - s * s)) < E.r) { t = s; sight.add(m); } }
+      const dx = m.x.x - O.x, dz = m.x.z - O.z, s = (dx * D.x + dz * D.z) / (flat * flat); if (t === null && s > near * .6 && s < far && Math.abs(dx * D.z - dz * D.x) / flat < m.K.r + .14 && Math.abs(O.y + D.y * s - m.x.y - 1 * m.s) < 1.35 * m.s + .2) t = s; if (t !== null) line.push([t, m]); }
+    line.sort((a, b) => a[0] - b[0]).forEach(([, m], i) => hits.set(m, 11 * .9 ** i)); return { hits, sight, end: O.clone().addScaledVector(D, far) };
   }
 }
 const clampPitch = p => Math.max(-.35, Math.min(.12, p));

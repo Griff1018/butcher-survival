@@ -101,6 +101,8 @@ export class Cloth {
     for (let s = 0; s < sim.length; s++) {
       const i = sim[s], o = i * 3, x = p[o]; let w = (x - g[0]) / span; w = w < 0 ? 0 : w > 1 ? 1 : w; const v = 1 - w, ny = g[4] * v + g[13] * w, nz = -g[3] * v - g[12] * w, d = ((p[o + 1] - g[1]) * g[4] - (p[o + 2] - g[2]) * g[3]) * v + ((p[o + 1] - g[10]) * g[13] - (p[o + 2] - g[11]) * g[12]) * w; let m = fd[i] - d;
       if (m > 0) { m = (m > .05 ? .05 : m) / (Math.sqrt(ny * ny + nz * nz) || 1); p[o + 1] += ny * m; p[o + 2] += nz * m; q[o + 1] += ny * m; q[o + 2] += nz * m; }
+      // 大腿抬平时（滑铲、蹲），风会把下摆从髋的上方吹过去，搭到背后。沿大腿方向最多退到髋后十厘米
+      { const b = ((p[o + 1] - g[1]) * g[3] + (p[o + 2] - g[2]) * g[4]) * v + ((p[o + 1] - g[10]) * g[12] + (p[o + 2] - g[11]) * g[13]) * w; let e = -.10 - b; if (e > 0) { if (e > .06) e = .06; const uy = (g[3] * v + g[12] * w) * e, uz = (g[4] * v + g[13] * w) * e; p[o + 1] += uy; p[o + 2] += uz; q[o + 1] += uy; q[o + 2] += uz; } }
       for (let k = 0; k < 18; k += 9) { const uy = g[k + 3], uz = g[k + 4], y = p[o + 1] - g[k + 1], z = p[o + 2] - g[k + 2], t = (y * uy + z * uz) * g[k + 5]; if (t < -.1 || t > 1.1) continue; const h = t < 0 ? 0 : t > 1 ? 1 : t, dx = x - g[k] - g[k + 6] * h, r = g[k + 7] + (g[k + 8] - g[k + 7]) * h + pad, a = r * r - dx * dx; if (a <= 0) continue; let e = Math.sqrt(a) - (y * uz - z * uy); if (e <= 0 || rest[o + 2] < .05 && e > .04) continue; if (e > .05) e = .05; p[o + 1] += uz * e; p[o + 2] -= uy * e; q[o + 1] += uz * e * .8; q[o + 2] -= uy * e * .8; }
     }
   }

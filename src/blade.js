@@ -3,8 +3,9 @@ import * as T from 'three';
 import { surface } from './world.js';
 import { J, V, ID } from './rig.js';
 export const EDGE = {
-  saw: { name: '锯齿', gain: '撕大块肉更深，钝了也不容易卡在骨头里' }, bleed: { name: '放血槽', gain: '砍开的口子一直放血' }, long: { name: '长刃', gain: '刀长一截，够得更远' },
-  quick: { name: '薄刃', gain: '刀身薄，下刀更快' }, thirst: { name: '饮血', gain: '用刀宰的，多喝一口血' },
+  saw: { name: '锯齿', gain: '对大型怪物伤害提高。刀钝时，刀刃较少卡入骨骼' }, bleed: { name: '放血槽', gain: '命中后造成持续出血' }, long: { name: '长刃', gain: '刀身加长，攻击距离提高' },
+  quick: { name: '薄刃', gain: '出刀速度提高' }, thirst: { name: '饮血', gain: '用刀宰杀时，血量回复提高' },
+  gust: { name: '血气', gain: '连斩末段释放血雾剑气。等级越高，射程越远' },
 };
 export const TOP = 12, MAX = 3, TOOTH = 26;
 const HEEL = .12, edge = x => 1.7355 + (x - HEEL) * .066; // 刀刃那条边在静止坐标里的高度

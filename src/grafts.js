@@ -4,36 +4,36 @@ import * as T from 'three';
 import { surface } from './world.js';
 import { GEO, tube, smooth } from './foes.js';
 import { J, ID, TURN, V } from './rig.js';
-import { Stump, STUB } from './stump.js';
+import { Stump } from './stump.js';
 import { tumble } from './props.js';
 // bone、p：这个位置在她静止骨架上的坐标，X 光界面的红点画在这里
 export const SLOTS = {
   armL: { t: 'arm', name: '左膀', bone: 'foreL', p: J.foreL.clone().lerp(J.handL, .25) }, armR: { t: 'arm', name: '右膀', bone: 'foreR', p: J.foreR.clone().lerp(J.handR, .25) },
   legL: { t: 'leg', name: '左腿骨', bone: 'shinL', p: J.shinL.clone() }, legR: { t: 'leg', name: '右腿骨', bone: 'shinR', p: J.shinR.clone() },
-  eyeL: { t: 'eyes', name: '左眼', bone: 'head', p: V(.032, 1.703, .07) }, eyeR: { t: 'eyes', name: '右眼', bone: 'head', p: V(-.032, 1.703, .07) }, heart: { t: 'heart', name: '心口', bone: 'chest', p: V(.022, 1.30, .03) }, gut: { t: 'gut', name: '肚膛', bone: 'spine', p: V(0, 1.03, .04) },
+  eyeL: { t: 'eyes', name: '左眼', bone: 'head', p: V(.032, 1.703, .07) }, eyeR: { t: 'eyes', name: '右眼', bone: 'head', p: V(-.032, 1.703, .07) }, heart: { t: 'heart', name: '心口', bone: 'chest', p: V(.022, 1.30, .03) }, gut: { t: 'gut', name: '腹腔', bone: 'spine', p: V(0, 1.03, .04) },
 };
 // 刀在左手、枪在右手，所以铁桶之臂左右手用处不同。fit：装在哪个（或哪类）位置有什么好处；cost：同一个位置要付的代价，等级越高两边都越明显
 export const PARTS = {
-  arm: { name: '铁桶之臂', fit: { armL: '刀吃肉更深，重斩砸裂地面', armR: '骨弹碎骨更狠，打得更远', leg: '下劈剁开更大一圈' }, cost: { armL: '胳膊沉，下刀变慢', armR: '骨弹长得慢，两枪隔得更久', leg: '腿肉太沉，跳得更矮' } },
-  mitt: { name: '伪人之手', fit: { arm: '胳膊多一截，刀够得更远', gut: '肚里多长两发骨弹' }, cost: { arm: '刀口卷得更快', gut: '筋回得更慢' } },
-  legs: { name: '爬行者之腿', fit: { leg: '腿筋更弹，跑得快，冲刺会割肉' }, cost: { leg: '膝骨不听话，转向和急停变钝' } },
-  stilt: { name: '伪人之腿', fit: { leg: '骨头更长，跑得快，筋回得也快' }, cost: { leg: '皮薄，挨打更痛' } },
-  spine: { name: '掷骨者之脊', fit: { heart: '背上的骨刺自己射人', arm: '骨弹碎骨更狠' }, cost: { heart: '每射一根，自己流一点血', arm: '震骨头，后坐力更大' } },
-  eye: { name: '还在转的眼睛', fit: { eyes: '更早看见注视者，瞄准时，一切慢得更久', heart: '被注视时皮肉烂得更慢' }, cost: { eyes: '那半边视野发黄、爬血丝、会眨眼', heart: '注视者来得更勤' } },
-  heart: { name: '还在跳的心', fit: { heart: '每宰一只，回更多血', gut: '快流干时，肉自己长回来' }, cost: { heart: '停刀太久会自己流血，人越来越疯', gut: '肠子拖着，跑得慢一点' } },
+  arm: { name: '铁桶之臂', fit: { armL: '刀伤害提高，重斩震伤周围怪物', armR: '骨弹伤害与射程提高', leg: '下劈范围扩大' }, cost: { armL: '出刀速度降低', armR: '射击间隔延长', leg: '跳跃高度降低' } },
+  mitt: { name: '伪人之手', fit: { arm: '手臂延长，刀的攻击距离提高', gut: '骨弹上限增加两发' }, cost: { arm: '刀刃磨损加快', gut: '筋恢复速度降低' } },
+  legs: { name: '爬行者之腿', fit: { leg: '移动速度提高，冲刺割伤接触的怪物' }, cost: { leg: '转向与急停迟缓' } },
+  stilt: { name: '伪人之腿', fit: { leg: '移动速度与筋恢复速度提高' }, cost: { leg: '承受伤害提高' } },
+  spine: { name: '掷骨者之脊', fit: { heart: '背部骨刺自动射向怪物', arm: '骨弹伤害提高' }, cost: { heart: '每射出一根骨刺，消耗少量血量', arm: '射击后坐力增大' } },
+  eye: { name: '转动的眼球', fit: { eyes: '更早察觉注视者。瞄准时，时间减缓的持续时间延长', heart: '承受注视的时限延长' }, cost: { eyes: '该侧视野发黄、充血，并不时眨动', heart: '注视者出现频率提高' } },
+  heart: { name: '搏动的心脏', fit: { heart: '每次宰杀，血量回复提高', gut: '血量低于 40 时，缓慢回复' }, cost: { heart: '长时间未宰杀，血量持续流失', gut: '移动速度略微降低' } },
 };
 export const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ'], MAXLV = 3;
 export const good = (k, s) => PARTS[k].fit[s] || PARTS[k].fit[SLOTS[s].t], bad = (k, s) => PARTS[k].cost[s] || PARTS[k].cost[SLOTS[s].t];
 const pct = v => '+' + Math.round(v * 100) + '%', num = v => '+' + +v.toFixed(1);
 // 吞噬：喂给嘴巴的每一件都换永久数值，吃满三件再多一样特效或手感。速度和精力越吃涨得越少，免得快到看不清
 export const EAT = {
-  arm: ['刀口更深', n => .08 * n, pct, '重斩剁裂地面，刀陷得更深'], spine: ['碎骨更狠', n => .10 * n, pct, '一枪喷出更多骨渣，把肉掀飞'], heart: ['血能装更多', n => 10 * n, num, '宰掉的会炸膛，碎骨扎进旁边的'], mitt: ['下刀更快', n => .7 * n / (n + 9), pct, '每一刀后面，鬼手再补一刀'],
-  legs: ['腿筋更弹', n => .5 * n / (n + 9), pct, '冲刺更远，擦过就剐下肉'], stilt: ['多长一截筋', n => 3 * n / (n + 5), num, '空中能蹬第三次腿'], eye: ['多长一发骨弹', n => Math.min(8, n), num, '骨弹扎中就僵住'],
+  arm: ['刀伤害', n => .08 * n, pct, '重斩震裂地面，震伤周围怪物'], spine: ['骨弹伤害', n => .10 * n, pct, '每次射击喷出更多碎骨，击退距离提高'], heart: ['血量上限', n => 10 * n, num, '怪物死亡时爆裂，伤及周围怪物'], mitt: ['出刀速度', n => .7 * n / (n + 9), pct, '每次出刀后，自动追加一刀'],
+  legs: ['移动速度', n => .5 * n / (n + 9), pct, '冲刺距离提高，并割伤接触的怪物'], stilt: ['筋上限', n => 3 * n / (n + 5), num, '可在空中进行第三次跳跃'], eye: ['骨弹上限', n => Math.min(8, n), num, '怪物中弹后陷入僵直'],
 };
 export const FULL = 3;
 // 套组：同一只怪身上的东西凑够几件
 export const SETS = {
-  铁桶: [['arm'], 3, '皮肉变厚，少流三成血'], 爬行者: [['legs'], 2, '冲刺撞死一只，还你一截筋'], 伪人: [['mitt', 'stilt'], 3, '冲刺撞到的，筋骨僵住'], 掷骨者: [['spine'], 3, '开枪时，脊背再射三根骨矛'], 眼睛: [['eye'], 3, '骨弹收成一束，自己找肉'], 心: [['heart'], 2, '该断气时另一颗心接着跳，震开四周，九十秒一次'],
+  铁桶: [['arm'], 3, '承受伤害降低三成'], 爬行者: [['legs'], 2, '冲刺每击杀一只怪物，返还一格筋'], 伪人: [['mitt', 'stilt'], 3, '被冲刺命中的怪物陷入僵直'], 掷骨者: [['spine'], 3, '每次射击，背部额外射出三根骨矛'], 眼睛: [['eye'], 3, '骨弹散布缩小，并自动瞄准怪物'], 心: [['heart'], 2, '血量归零时免于死亡，并震退四周怪物。每九十秒一次'],
 };
 export const family = k => Object.keys(SETS).find(f => SETS[f][0].includes(k));
 export const fits = k => Object.keys(SLOTS).filter(s => good(k, s));
@@ -70,9 +70,11 @@ const ATTACH = [
 ];
 // 换上之后，她自己哪几根骨头上的皮肉和衣服不画（数字：只去掉静止时低于这个高度的部分）。手留着，刀要有手握
 const GONE = { arm: s => s.startsWith('arm') ? { fore: 9, up: 1.30 } : { shin: 9, foot: 9, toe: 9 }, mitt: s => s.startsWith('arm') ? { fore: 9, up: 1.23 } : null, legs: s => s.startsWith('leg') ? { shin: 9, foot: 9, toe: 9, thigh: .70 } : null, stilt: s => s.startsWith('leg') ? { shin: 9, foot: 9, toe: 9 } : null };
+// 手脚坏了只是失效：还缝在身上、占着格子，等级和屠戮留着，修好就接着用（设计者定的：动作游戏，手脚不能真断）。器官坏了才真的掉出来，留下窟窿。
 // 受伤：缝着的东西各有一条命（hp 0–1）。挨打伤到其中一件，六成机会打在已经受伤的那件上；等级越高越扛打，一下最多去掉一半
-export const TOUGH = lv => 38 + 14 * lv, LIMB = { armL: '左手', armR: '右手', legL: '左脚', legR: '右脚', eyeL: '左眼', eyeR: '右眼', heart: '心口', gut: '肚子' };
-export const LOST = Object.fromEntries(Object.keys(SLOTS).map(s => [s, SLOTS[s].t === 'eyes' ? '瞎了' : s === 'heart' ? '空了' : s === 'gut' ? '漏了' : '断了']));
+export const TOUGH = lv => 38 + 14 * lv, LIMB = { armL: '左手', armR: '右手', legL: '左脚', legR: '右脚', eyeL: '左眼', eyeR: '右眼', heart: '心口', gut: '腹腔' };
+export const LOST = Object.fromEntries(Object.keys(SLOTS).map(s => [s, SLOTS[s].t === 'eyes' ? '失明' : s === 'heart' ? '缺损' : s === 'gut' ? '穿孔' : '坏死']));
+export const isLimb = s => SLOTS[s]?.t === 'arm' || SLOTS[s]?.t === 'leg';
 export class Grafts {
   constructor(scene, her) {
     this.her = her; this.stump = new Stump(scene, her); this.stub = {}; this.shed = []; this.world = null; this.on = {}; this.fed = {}; this.grow = Object.fromEntries(Object.keys(SLOTS).map(k => [k, 9])); const mat = {}, make = (g, m, n) => { const geo = G[g](); geo.setAttribute('wasI', new T.InstancedBufferAttribute(new Float32Array(n * 16), 16).setUsage(T.DynamicDrawUsage)); const mesh = new T.InstancedMesh(geo, mat[m] ||= surface(m), n); mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); mesh.instanceMatrix.array.fill(0); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; scene.add(mesh); return mesh; };
@@ -81,30 +83,32 @@ export class Grafts {
     this.bodies = [...this.items, ...Object.values(this.held)].map(i => ({ mesh: i.mesh, inst: true })).concat(this.stump.bodies); this.m = new T.Matrix4(); this.s = V(); this.o = V(); this.t = 0;
   }
   // 某个部位装在某类位置上的总等级；左右手脚各算一份
-  lv(k, t) { let n = 0; for (const s in this.on) if (this.on[s].k === k && (!t || s === t || SLOTS[s].t === t)) n += this.on[s].lv; return n; }
+  lv(k, t) { let n = 0; for (const s in this.on) if (this.on[s].k === k && !this.on[s].dead && (!t || s === t || SLOTS[s].t === t)) n += this.on[s].lv; return n; }
   // 一块肉还能不能装：至少有一个位置没满级
   open(k) { return this.need(k) || fits(k).some(s => this.on[s]?.k !== k || this.on[s].lv < MAXLV); }
   // 正缺这块肉：能接上断处，或者能补好身上受伤的同一种
-  need(k) { return fits(k).some(s => this.gone(s) || this.on[s]?.k === k && this.on[s].hp < 1); }
+  need(k) { return this.dead().length > 0 || fits(k).some(s => this.gone(s) || this.on[s]?.k === k && this.on[s].hp < 1); }
   // 吃掉一件；ate(k) 是它现在给的加成
   // 某一套凑了几件（on 可以传假想的穿法），够不够数
-  worn(f, on = this.on) { let n = 0; for (const s in on) if (SETS[f][0].includes(on[s].k)) n++; return n; }
+  worn(f, on = this.on) { let n = 0; for (const s in on) if (SETS[f][0].includes(on[s].k) && !on[s].dead) n++; return n; }
   set(f) { return this.worn(f) >= SETS[f][1]; }
   fulfil(k) { return (this.fed[k] || 0) >= FULL; }
   eat(k) { this.fed[k] = (this.fed[k] || 0) + 1; }
   ate(k, more = 0) { return EAT[k][1]((this.fed[k] || 0) + more); }
   // 没选位置时：先空着的，再同样能升级的，最后顶掉等级最低的
-  best(k) { const r = s => { const o = this.on[s]; return !o ? this.gone(s) ? -1 : 0 : o.k === k ? o.lv < MAXLV ? 1 : o.hp < 1 ? 1.5 : 99 : 2 + o.lv; }; const s = fits(k).sort((a, b) => r(a) - r(b))[0]; return r(s) >= 99 || r(s) >= 2 + MAXLV ? 'maw' : s; }
-  add(k, s) { const o = this.on[s], lost = o && o.k !== k ? o.k : null; this.on[s] = { k, lv: o && !lost ? Math.min(MAXLV, o.lv + 1) : 1, hp: 1 }; if (k !== 'spine' || !STUB[s]) delete this.stub[s]; /* 脊骨不是手，断口还在，骨头接着用 */ this.grow[s] = 0; return lost; }
+  dead() { return Object.keys(this.on).filter(s => this.on[s].dead); } // 坏了、等着修的手脚：随便哪块肉都能拿来修
+  best(k) { const r = s => { const o = this.on[s]; return o?.dead ? .5 : !o ? this.gone(s) ? -1 : 0 : o.k === k ? o.lv < MAXLV ? 1 : o.hp < 1 ? 1.5 : 99 : 2 + o.lv; }; const s = fits(k).sort((a, b) => r(a) - r(b))[0]; return r(s) >= 99 || r(s) >= 2 + MAXLV ? 'maw' : s; }
+  add(k, s, fix) { if (fix) { const g = this.on[s]; g.dead = false; g.hp = 1; this.grow[s] = 0; return null; } const o = this.on[s], lost = o && o.k !== k ? o.k : null; this.on[s] = { k, lv: o && !lost ? Math.min(MAXLV, o.lv + 1) : 1, hp: 1 }; delete this.stub[s]; this.grow[s] = 0; return lost; }
   // 断着、也没有东西顶上
   gone(s) { return !!this.stub[s] && !this.on[s]; }
   // 挨了 n 点打：伤到哪件、还剩多少、有没有坏
-  wear(n) { const L = Object.keys(this.on); if (!L.length) return null; const W = L.filter(s => this.on[s].hp < 1), P = W.length && Math.random() < .6 ? W : L, s = P[Math.random() * P.length | 0], g = this.on[s], was = g.hp; g.hp -= Math.min(.5, n / TOUGH(g.lv)); return { s, k: g.k, was, hp: g.hp, broke: g.hp <= .001 }; }
+  wear(n) { const L = Object.keys(this.on).filter(s => !this.on[s].dead); if (!L.length) return null; const W = L.filter(s => this.on[s].hp < 1), P = W.length && Math.random() < .6 ? W : L, s = P[Math.random() * P.length | 0], g = this.on[s], was = g.hp; g.hp -= Math.min(.5, n / TOUGH(g.lv)); const broke = g.hp <= .001; if (broke && isLimb(s)) { g.dead = true; g.hp = 0; } return { s, k: g.k, was, hp: g.hp, broke }; }
   // 处决：最伤的那件长回一截
-  mend(v) { let b = null; for (const s in this.on) if (this.on[s].hp < 1 && (!b || this.on[s].hp < this.on[b].hp)) b = s; if (b) this.on[b].hp = Math.min(1, this.on[b].hp + v); return b; }
+  worst() { let b = null; for (const s in this.on) if (this.on[s].hp < 1 && !this.on[s].dead && (!b || this.on[s].hp < this.on[b].hp)) b = s; return b; }
+  mend(s, v) { const g = this.on[s]; if (!g || g.dead) return false; g.hp = Math.min(1, g.hp + v); return true; }
   // 割到同一种肉：身上同种的全部补满
-  heal(k) { let n = 0; for (const s in this.on) if (this.on[s].k === k && this.on[s].hp < 1) { this.on[s].hp = 1; n++; } return n; }
-  // 坏透了：整件从身上掉下来，手脚连着一起掉
+  heal(k) { let n = 0; for (const s in this.on) if (this.on[s].k === k && this.on[s].hp < 1 && !this.on[s].dead) { this.on[s].hp = 1; n++; } return n; }
+  // 器官坏透了：整件从身上掉下来
   snap(s, v) {
     const g = this.on[s]; if (!g) return; const parts = [], c = V(), R = this.her.root.matrixWorld; for (const it of this.items) it.at.forEach((a, i) => { if (it.slots[i] !== s || it.part !== g.k && !(s.startsWith('arm') && it.part === 'mitt' && a[3][0] === 1.5 && g.k !== 'mitt')) return; const m = this.at(a, 1).premultiply(R).clone(); parts.push({ it, i: i + it.at.length, m }); }); if (!parts.length) { delete this.on[s]; this.stub[s] = true; return; }
     for (const p of parts) { p.o = V().setFromMatrixPosition(p.m); c.add(p.o); } c.divideScalar(parts.length); const inv = new T.Matrix4().makeTranslation(-c.x, -c.y, -c.z); for (const p of parts) p.m.premultiply(inv); this.shed = this.shed.filter(d => { if (d.s !== s) return true; this.wipe(d); return false; });
@@ -117,14 +121,12 @@ export class Grafts {
   // 割下来的那块提在右手里；k 是哪一块，null 就收起来
   carry(k) { for (const n in this.held) { const { mesh, sc } = this.held[n], on = n === k, was = mesh.visible; mesh.visible = on; if (!on) continue; const W = mesh.geometry.attributes.wasI, B = this.her.b.handR; W.array.set(mesh.instanceMatrix.array); this.m.compose(this.o.set(0, -.06, .03).applyQuaternion(B.q).add(B.p), B.q, this.s.set(...sc)).premultiply(this.her.root.matrixWorld); mesh.setMatrixAt(0, this.m); if (!was) W.array.set(mesh.instanceMatrix.array); W.needsUpdate = mesh.instanceMatrix.needsUpdate = true; } }
   // 在姿势解算和角色位置更新之后调用
-  // 断掉的那几处，哪些骨头上的皮肉不画
-  cut() { const m = new Map(); for (const s in this.stub) { if (!STUB[s]) continue; m.set(ID[STUB[s].par], STUB[s].low); for (const b of STUB[s].whole) m.set(ID[b], 9); } return m; }
   update(dt) {
-    { const k = Object.entries(this.on).filter(([s, g]) => this.grow[s] > .06 && GONE[g.k]?.(s)).map(([s, g]) => s + g.k).concat(Object.keys(this.stub)).sort().join(); if (k !== this.goneK) { this.goneK = k; const m = this.cut(); for (const [s, g] of Object.entries(this.on)) { const o = GONE[g.k]?.(s); if (o) for (const b in o) m.set(ID[b + s.slice(-1)], o[b]); } this.her.faces2(this.her.side, m.size ? m : null); } }
+    { const k = Object.entries(this.on).filter(([s, g]) => this.grow[s] > .06 && GONE[g.k]?.(s)).map(([s, g]) => s + g.k).sort().join(); if (k !== this.goneK) { this.goneK = k; const m = new Map(); for (const [s, g] of Object.entries(this.on)) { const o = GONE[g.k]?.(s); if (o) for (const b in o) m.set(ID[b + s.slice(-1)], o[b]); } this.her.faces2(this.her.side, m.size ? m : null); } }
     const R = this.her.root.matrixWorld; this.t += dt; const beat = .5 + .5 * Math.max(Math.sin(this.t * 7.4), .7 * Math.sin(this.t * 7.4 - 1.1)) ** 3;
     for (const it of this.items) {
       const any = it.slots.some(s => this.on[s]?.k === it.part); it.mesh.visible = any || this.shed.some(d => d.parts.some(p => p.it === it)); if (!it.mesh.visible) { it.was.fill(false); continue; } const W = it.mesh.geometry.attributes.wasI, A = it.mesh.instanceMatrix.array; W.array.set(A);
-      it.at.forEach(([bone, q, off, sc], i) => { const g = this.on[it.slots[i]]; if (g?.k !== it.part) { A.fill(0, i * 16, i * 16 + 16); W.array.fill(0, i * 16, i * 16 + 16); it.was[i] = false; return; } const t = this.grow[it.slots[i]], k = (1 - Math.exp(-t * 9) * Math.cos(t * 17)) * (.88 + .12 * g.lv) * (it.part === 'heart' ? .93 + .16 * beat : 1); this.at([bone, q, off, sc], k).premultiply(R); it.mesh.setMatrixAt(i, this.m); if (!it.was[i]) { W.array.set(this.m.elements, i * 16); it.was[i] = true; } }); W.needsUpdate = it.mesh.instanceMatrix.needsUpdate = true;
+      it.at.forEach(([bone, q, off, sc], i) => { const g = this.on[it.slots[i]]; if (g?.k !== it.part) { A.fill(0, i * 16, i * 16 + 16); W.array.fill(0, i * 16, i * 16 + 16); it.was[i] = false; return; } const t = this.grow[it.slots[i]], k = (1 - Math.exp(-t * 9) * Math.cos(t * 17)) * (g.dead ? .84 : .88 + .12 * g.lv) * (it.part === 'heart' ? .93 + .16 * beat : 1); this.at([bone, q, off, sc], k).premultiply(R); it.mesh.setMatrixAt(i, this.m); if (!it.was[i]) { W.array.set(this.m.elements, i * 16); it.was[i] = true; } }); W.needsUpdate = it.mesh.instanceMatrix.needsUpdate = true;
     }
     this.shed = this.shed.filter(d => { d.t += dt; if (d.t > 18) { this.wipe(d); return false; } tumble(d, dt, this.world, d.bump); const y = d.x.y - Math.max(0, d.t - 15) * .12; for (const p of d.parts) { this.m.compose(this.o.set(d.x.x, y, d.x.z), d.q, this.s.set(1, 1, 1)).multiply(p.m); p.it.mesh.setMatrixAt(p.i, this.m); if (d.fresh) p.it.mesh.geometry.attributes.wasI.array.set(this.m.elements, p.i * 16); p.it.mesh.geometry.attributes.wasI.needsUpdate = p.it.mesh.instanceMatrix.needsUpdate = true; } d.fresh = false; return true; });
     this.stump.update(this.stub, this.on); for (const k in this.grow) this.grow[k] += dt;
@@ -134,6 +136,6 @@ export class Grafts {
 // 没有顶，门槛越往后越高（第 n 层累计 6n + 1.3n²：7、17、30、45……893 只是 24 层）。同一种缝两件只算一次
 export const tierAt = n => Math.ceil(6 * n + 1.3 * n * n);
 export const tier = kills => { let n = 0; while (kills >= tierAt(n + 1)) n++; return n; };
-export const GROW = { arm: '下手更狠', heart: '血能装更多', legs: '筋更长', stilt: '筋更长', eye: '弹反的骨缝更宽', spine: '多长骨弹', mitt: '多长骨弹' };
+export const GROW = { arm: '伤害越高', heart: '血量上限越高', legs: '筋上限越高', stilt: '筋上限越高', eye: '弹反判定时间越长', spine: '骨弹上限越高', mitt: '骨弹上限越高' };
 export const stack = L => { const n = k => L[k] || 0, h = k => Math.floor(n(k) / 2); return { dmg: .05 * Math.ceil(n('arm') / 2), hp: 5 * h('heart'), dash: .25 * Math.max(Math.floor(n('legs') / 4), Math.floor(n('stilt') / 4)), parry: .05 * h('eye'), shell: Math.floor((n('spine') + 4) / 8) + Math.floor((n('mitt') + 4) / 8), ring: n('eye') >= 5, keen: n('arm') >= 10, feast: n('heart') >= 15 }; };
-export const LAYER = { eye: [5, '弹反时骨头炸响，震开一圈'], arm: [10, '刀磨到最利，第一刀剁进三倍深'], heart: [15, '处决时多喝一口血，再长一发骨弹'] };
+export const LAYER = { eye: [5, '弹反成功时，震退四周怪物'], arm: [10, '刀刃磨至最利后，首刀造成三倍伤害'], heart: [15, '每次处决，血量回复提高，并额外获得一发骨弹'] };
