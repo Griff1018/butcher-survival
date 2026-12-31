@@ -101,6 +101,11 @@ void main(){gl_FragColor=vec4(tear(u),1.);}`); }
     for (const k of ['a', 'v', 'x', 't', 'n', 'm', 'meat', 'rip']) this[k]?.dispose(); this.mips?.forEach(m => m.forEach(r => r.dispose())); const R = (w, h, o = {}) => new T.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { type: T.HalfFloatType, depthBuffer: false, ...o }), N = { minFilter: T.NearestFilter, magFilter: T.NearestFilter }; this.w = w; this.h = h; this.fresh = false;
     const d = new T.DepthTexture(w, h, T.UnsignedIntType); this.a = R(w, h, { samples: this.msaa ?? 2, depthBuffer: true, depthTexture: d }); this.v = R(w, h, { ...N, depthBuffer: true }); const tw = Math.ceil(w / TILE), th = Math.ceil(h / TILE); this.x = R(tw, h, N); this.t = R(tw, th, N); this.n = R(tw, th, N); this.m = R(w, h); this.meat = R(w >> 1, h >> 1); this.rip = R(w >> 1, h >> 1); this.mips = []; for (let i = 1; i < 7; i++) this.mips.push([R(w >> i, h >> i), R(w >> i, h >> i)]);
   }
+  // 载入时把后期的着色器一次全交给显卡（每块身体用自己那种拖影材质）
+  early(bodies) {
+    const go = L => this.gl.compile({ traverse: f => L.forEach(f), traverseVisible() {} }, this.c, this.s), as = (o, m) => Object.create(o, { material: { value: m } });
+    go(['world', 'tx', 'ty', 'nb', 'blur', 'down', 'up', 'out', 'meatM', 'ripM'].map(k => as(this.q, this[k]))); go(bodies.map(b => as(b.mesh, b.fig ? this.bodyF : b.inst ? this.bodyI : b.vel || this.body)));
+  }
   pass(m, to) { this.q.material = m; this.gl.setRenderTarget(to); this.gl.render(this.s, this.c); }
   render(scene, cam, bodies, dt, fx) {
     const gl = this.gl, k = this.first ? 0 : Math.min(3, this.shutter / Math.max(dt, .002)); cam.updateMatrixWorld(); this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.inv.copy(this.vp).invert(); gl.setRenderTarget(this.a); gl.render(scene, cam); const d = this.a.depthTexture, U = (m, o) => { for (const n in o) m.uniforms[n].value = o[n]; }, res = new T.Vector2(this.w, this.h);

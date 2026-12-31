@@ -241,7 +241,14 @@ export class World {
     { const K = this.wildK, w = ZONES[this.lit].wild ? this.fade : 0; K.value += (w - K.value) * (1 - Math.exp(-dt * 5)); this.sky.visible = K.value > .01; this.scene.fog.color.setRGB(.0021 + .012 * K.value, .0009 + .0036 * K.value, .0012 + .010 * K.value); this.scene.fog.density = .038 - .013 * K.value; }
     ZONES[this.lit].lamps.forEach((l, i) => this.lamps[i].intensity = l[4] * this.fade);
   }
+  // 头那么高的地方，周围的灯合起来是什么颜色、多亮（1 = 白而亮）。颜色只留四成
+  airAt(at, out) {
+    let r = 0, g = 0, b = 0; for (const l of [...this.lamps, this.back]) { const d = l.position, q = (d.x - at.x) ** 2 + (d.y - 1.6) ** 2 + (d.z - at.z) ** 2, k = l.intensity / (q + 9); r += l.color.r * k; g += l.color.g * k; b += l.color.b * k; }
+    const m = Math.max(r, g, b, 1e-4), v = .60 + .22 * Math.min(1, m / 5), t = .4; return out.setRGB(v * (1 - t + t * r / m), v * (1 - t + t * g / m), v * (1 - t + t * b / m));
+  }
   // 用场景自己做环境反射，湿地面才会映出灯
+  // 先放一张空的反光图：材质从一开始就是「有反光」的那一版，不必为了拍反光多编译一整套
+  blank(gl) { const p = new T.PMREMGenerator(gl); this.scene.environment = p.fromScene(new T.Scene()).texture; this.scene.environmentIntensity = 0; p.dispose(); }
   reflect(gl) { const p = new T.PMREMGenerator(gl), hide = [this.dust]; hide.forEach(o => o.visible = false); const s = new T.Scene(); this.scene.environment = p.fromScene(this.scene, .02, .1, 60, { position: V(0, 1.6, 0) }).texture; this.scene.environmentIntensity = .9; hide.forEach(o => o.visible = true); p.dispose(); }
   // 刀经过一具肉：在刀口的位置给一个冲量；砍够了就断开，下半截自己掉下去
   cut(m, at, dir, power) { this.phys.hit(m, at, dir, power); if (m.cut) return false; m.hp -= 1; if (m.hp > 0) return false; this.phys.sever(m, dir); return true; }

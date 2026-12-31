@@ -1,0 +1,12 @@
+<!DOCTYPE html><meta charset="utf-8"><title>第一次载入</title><script>
+// 冷启动计时：每个着色器前面加随机标记，显卡的缓存用不上，等于全新玩家。结果在 window.cold
+// ?warm 不加标记。cold.list：每个程序 [等了多少毫秒, 源码长度, 名字, 第几秒开始]
+const salt = location.search.includes('warm') ? '' : '//' + Math.random() + '\n', C = window.cold = { list: [], shaders: 0, wait: 0, marks: {}, tex: 0 }, G2 = WebGL2RenderingContext.prototype, src = new WeakMap(), prog = new WeakMap(), born = new WeakMap(); const now = () => performance.now();
+const on = (n, f) => { const o = G2[n]; G2[n] = function (...a) { return f.call(this, o, a); }; };
+on('shaderSource', function (o, [s, t]) { C.shaders++; src.set(s, t); const i = t.indexOf('\n') + 1; o.call(this, s, t.startsWith('#version') ? t.slice(0, i) + salt + t.slice(i) : salt + t); });
+on('attachShader', function (o, [p, s]) { (prog.get(p) || prog.set(p, []).get(p)).push(src.get(s) || ''); o.call(this, p, s); });
+on('linkProgram', function (o, [p]) { born.set(p, now()); C.links = (C.links || 0) + 1; o.call(this, p); });
+C.ready = []; const done = (r, p) => { if (r) C.ready.push([+(now() / 1000).toFixed(1), born.get(p) / 1000, prog.get(p)]); return r; }; const seen = new WeakSet(), tail = (o, me, a, p) => { if (!p || seen.has(p)) return o.apply(me, a); const t = now(), r = o.apply(me, a), d = now() - t; if (d > .5 || a[1] === me.LINK_STATUS) { const S = prog.get(p) || [], f = S.find(s => /gl_FragColor|pc_fragColor/.test(s)) || ''; C.wait += d; seen.add(p); C.list.push([Math.round(d), S.join('').length, (S.join('').match(/#define SHADER_NAME (\S+)/) || [])[1] || '', +(born.get(p) / 1000).toFixed(1), +((t + d) / 1000).toFixed(1), S]); } return r; };
+on('getProgramParameter', function (o, a) { return a[1] === 0x91B1 ? done(o.apply(this, a), a[0]) : tail(o, this, a, a[0]); }); on('getUniformLocation', function (o, a) { return tail(o, this, a, a[0]); }); on('getActiveUniform', function (o, a) { return tail(o, this, a, a[0]); }); on('getProgramInfoLog', function (o, a) { return tail(o, this, a, a[0]); });
+(async () => { const h = await (await fetch('/index.html')).text(); C.t0 = now(); const k = setInterval(() => { const l = document.getElementById('load'); if (window.G && l?.hidden) { C.done = now() / 1000; clearInterval(k); } }, 30); document.open(); document.write(h.replace('<head>', '<head><base href="/">').replace('</body>', '') ); document.close(); })();
+</script>

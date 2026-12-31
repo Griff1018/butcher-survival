@@ -4,6 +4,8 @@ import { POOL, poolLight, poolOn } from './world.js';
 const FACE = .4; // 脸的亮度：看得清，但低于泛光的门槛，不会像灯
 import { Cloth, Colliders, key } from './cloth.js';
 
+// 噪声的格点：64 见方、首尾相接的立体贴图，里面就是着色器里 h3 在每个整数点上的值，所以中间那一段和现场算的一样
+const lattice = { value: (() => { const N = 64, d = new Uint8Array(N ** 3), f = x => x - Math.floor(x); for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let a = f((x < 32 ? x : x - N) * .1031), b = f((y < 32 ? y : y - N) * .1030), c = f((z < 32 ? z : z - N) * .0973); const k = a * (b + 33.33) + b * (a + 33.33) + c * (c + 33.33); a += k; b += k; c += k; d[o++] = f((a + b) * c) * 255.99; } const t = new T.Data3DTexture(d, N, N, N); t.format = T.RedFormat; t.minFilter = t.magFilter = T.LinearFilter; t.wrapS = t.wrapT = t.wrapR = T.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; })() };
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const sat = t => t < 0 ? 0 : t > 1 ? 1 : t, soft = t => { t = sat(t); return t * t * (3 - 2 * t); };
 
@@ -162,6 +164,9 @@ class Her {
     const tr = this.flat(m, false); for (const k of tr) this.index.push(at + k); this.bound.push({ c, at, n, D, I, tr });
   }
 
+  // 脸和头发自己打光，但要染上周围灯的颜色和明暗，不然头像是贴上去的。只取一部分颜色：脸不会变红
+  air = { value: new T.Color(1, 1, 1) }; lift = { value: 0 }; // lift：身体比头暗太多的地方补多少光。主厅是 0，那里的样子已经定了
+  breathe(c, k = 1, up = 0) { this.lift.value += (up - this.lift.value) * k; this.air.value.lerp(c, k); for (const n in this.sheets) this.sheets[n].material.color.copy(this.air.value).multiplyScalar(FACE); }
   faces(parts, base) {
     this.organ ||= { value: V() }; this.eyed = { value: new T.Vector2() }; const L = new T.TextureLoader(), tex = this.tex = {}; for (const n of ['eye_open', 'eye_red', 'eye_redhalf', 'eye_shut', 'eye_glad', 'say_smile', 'say_0', 'say_1', 'say_2', 'maw_0', 'maw_1', 'maw_2', 'nose', 'flush']) { tex[n] = L.load(base + n + '.png'); tex[n].colorSpace = T.SRGBColorSpace; tex[n].anisotropy = 4; }
     this.sheets = {}; this.headGroup = new T.Group(); this.root.add(this.headGroup);
@@ -194,13 +199,15 @@ class Her {
     this.rimD = { value: V(0, .5, -1).normalize() }; this.rimC = { value: new T.Color(0, 0, 0) }; // 轮廓光只照她，不照地板；方向在镜头坐标里
     const m = this.mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 1, metalness: 1 });
     m.onBeforeCompile = s => {
-      s.uniforms.worn = { value: map }; s.uniforms.rimD = this.rimD; poolOn(s); s.uniforms.rimC = this.rimC; s.uniforms.gore = this.gore; s.uniforms.blade = this.blade; s.uniforms.soak = this.soak; s.uniforms.fill = this.fill; s.uniforms.smear = this.smear; s.uniforms.xray = this.xray; s.uniforms.edgeT = this.edgeT; s.uniforms.inf = this.inf;
+      s.uniforms.worn = { value: map }; s.uniforms.lat = lattice; s.uniforms.air = this.air; s.uniforms.lift = this.lift; s.uniforms.rimD = this.rimD; poolOn(s); s.uniforms.rimC = this.rimC; s.uniforms.gore = this.gore; s.uniforms.blade = this.blade; s.uniforms.soak = this.soak; s.uniforms.fill = this.fill; s.uniforms.smear = this.smear; s.uniforms.xray = this.xray; s.uniforms.edgeT = this.edgeT; s.uniforms.inf = this.inf;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rest;attribute float kind;varying vec3 vRest;varying float vKind;varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest=rest;vKind=kind;vW=uv;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D worn;uniform float gore,soak,smear,xray,fill;uniform vec4 inf[8];uniform vec3 rimD,rimC,blade,edgeT;${POOL}varying vec3 vRest;varying float vKind;varying vec2 vW;
+uniform highp sampler3D lat;uniform sampler2D worn;uniform float gore,soak,smear,xray,fill;uniform vec4 inf[8];uniform vec3 air;uniform float lift;uniform vec3 rimD,rimC,blade,edgeT;${POOL}varying vec3 vRest;varying float vKind;varying vec2 vW;
 float h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
-float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+/*噪声查表（lattice）。以前现场算，八个角各做一次哈希，展开后显卡编译这一个着色器要四十秒*/
+float n3(vec3 p){vec3 i=floor(p),f=p-i;return textureLod(lat,(i+f*f*(3.-2.*f)+.5)/64.,0.).r;}
 float fbm(vec3 p){return .5*n3(p)+.27*n3(p*2.1+3.)+.15*n3(p*4.3+7.)+.08*n3(p*9.+1.);}
+float vSp=0.,vRs=0.,vSt=0.;vec2 vCr=vec2(0.); /*溅的血、背面的血、血管：每个像素只算一次，下面几处共用（算两三遍会让编译慢很多）*/
 float vFl=0.; /*吸进去的血涨到哪：线以下是 1。只算一次，边缘用几道正弦，不用噪声，免得编译很久*/
 /*溅上去的血：两种大小的滴点，下面拖一道往下流的细痕，再加成片糊住的地方。lv 0–1*/
 float dots(vec2 q,float lv,float sd){vec2 i=floor(q),c=fract(q)-.5;float r1=h3(vec3(i,sd)),r2=h3(vec3(i,sd+3.)),r3=h3(vec3(i,sd+7.));if(r1>lv)return 0.;vec2 o=c-(vec2(r2,r3)-.5)*.5;float R=.05+.22*r3*r3+.05*r2;o*=1.+.25*sin(atan(o.y,o.x)*5.+r2*6.);float d=smoothstep(R,R*.72,length(o));float w=R*.34;return max(d,smoothstep(w,w*.5,abs(o.x))*step(o.y,0.)*smoothstep(-.5,-.3,o.y)*step(.55,r2));}
@@ -219,19 +226,24 @@ float relief(){vec3 p=vRest;int k=int(vKind+.5);
  if(kd==0){diffuseColor.rgb*=.4*mix(.6,1.1,gr);}if(kd==1){diffuseColor.rgb*=mix(.35,.85,gr);rough=mix(.36,.72,n3(vRest*30.));}if(kd==2)diffuseColor.rgb*=vec3(.66,.62,.62);
  if(kd==3){float a=atan(vRest.x,vRest.z+.004);diffuseColor.rgb*=.42;}if(kd==4){diffuseColor.rgb*=mix(.25,.9,fbm(vRest*vec3(40.,90.,40.)));}
  if(kd==5)rough=mix(.14,.42,n3(vRest*vec3(60.,400.,400.)));
- /*血：先湿后渗，从下往上，前面多*/{float b=fbm(vRest*vec3(15.,7.,15.)+2.),s=smoothstep(1.02-gore*.62,1.06-gore*.6,b+.16*(1.1-vRest.y)+.05*vRest.z);if(kd==5&&vRest.y>1.5){/*刀：越钝糊得越厚，磨干净就露出亮钢*/float c2=fbm(vRest*vec3(34.,70.,70.));s=smoothstep(1.-blade.x*1.02,1.08-blade.x*1.0,c2*.75+.28);diffuseColor.rgb=mix(vec3(.86,.88,.92),diffuseColor.rgb,min(1.,blade.x*2.));}if(kd==3)s*=.55;if(kd==2)s*=vRest.y>1.5?0.:.7;/*脸保持干净*/if(kd<2||kd==4)s=max(s,spat(vRest*.62,soak)*(kd==0?1.:.7));float rs=0.;if(smear>.001&&(kd<2||kd==4||kd==2&&vRest.y<1.5)){rs=rear(vRest);s=max(s,rs);}diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.07,.002,.003),vec3(.17,.004,.005),max(kd==0?.7:0.,rs*(.55+.6*fbm(vRest*vec3(22.,6.,22.))))),s*.93);rough=mix(rough,kd==0?.42:.16,s);met*=1.-s;}
- if(kd<3||kd==4){vec2 cr=creep(vRest);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.026,.020)*(.5+gr),cr.x*.85);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.018,.022),cr.y*.9);rough=mix(rough,.18,max(cr.x,cr.y)*.8);}
+ bool fc=kd==2&&vRest.y>1.5;if(kd<5)vSp=spat(fc?vRest*1.25:kd==3?vec3(vRest.x,vRest.y*.55,vRest.z):vRest*.62,fc?soak*.85:soak);if(smear>.001&&kd<5&&!fc)vRs=rear(vRest);if(kd<3||kd==4)vCr=creep(vRest);
+ /*血：先湿后渗，从下往上，前面多*/{float b=fbm(vRest*vec3(15.,7.,15.)+2.),s=smoothstep(1.02-gore*.62,1.06-gore*.6,b+.16*(1.1-vRest.y)+.05*vRest.z);if(kd==5&&vRest.y>1.5){/*刀：越钝糊得越厚，磨干净就露出亮钢*/float c2=fbm(vRest*vec3(34.,70.,70.));s=smoothstep(1.-blade.x*1.02,1.08-blade.x*1.0,c2*.75+.28);diffuseColor.rgb=mix(vec3(.86,.88,.92),diffuseColor.rgb,min(1.,blade.x*2.));}if(kd==3)s*=.55;if(kd==2)s*=vRest.y>1.5?0.:.7;/*脸保持干净*/if(kd<2||kd==4)s=max(s,vSp*(kd==0?1.:.7));float rs=kd==3?0.:vRs;s=max(s,rs);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.07,.002,.003),vec3(.17,.004,.005),max(kd==0?.7:0.,rs*(.55+.6*fbm(vRest*vec3(22.,6.,22.))))),s*.93);rough=mix(rough,kd==0?.42:.16,s);met*=1.-s;vSt=s;}
+ if(kd<3||kd==4){vec2 cr=vCr;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.026,.020)*(.5+gr),cr.x*.85);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.018,.022),cr.y*.9);rough=mix(rough,.18,max(cr.x,cr.y)*.8);}
  {float y=-.06+fill*1.98+.020*sin(vRest.x*19.+vRest.z*13.)+.010*sin(vRest.x*47.-vRest.z*31.+vRest.y*9.);vFl=kd==5?0.:step(.002,fill)*smoothstep(y+.012,y-.012,vRest.y);float fl=vFl;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.006,.010),fl*.94);rough=mix(rough,.14,fl);met*=1.-fl;}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=met;')
         .replace('#include <normal_fragment_maps>', `{float h=relief();vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1);float fade=exp(-length(vViewPosition)*.16);vec3 gd=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);normal=normalize(abs(det)*normal-gd*fade);}`)
         .replace('#include <lights_fragment_end>', `{IncidentLight rl;rl.direction=rimD;rl.color=rimC;rl.visible=true;RE_Direct(rl,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);}
 ` + poolLight('smoothstep(.95,.35,vRest.y)'))
-        .replace('#include <opaque_fragment>', `{/*吸进去的血：线以下整个是鲜红的*/outgoingLight=mix(outgoingLight,outgoingLight*.6+vec3(.34,.002,.006),vFl);/*皮肤里透出来的红，头发边缘的亮*/float f=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);if(kd==2)outgoingLight+=vec3(.05,.008,.006)*f;
+        .replace('#include <opaque_fragment>', `{if(kd<3||kd==4)outgoingLight+=diffuseColor.rgb*air*.055;/*再暗也看得见身体的形*/if(kd==2)outgoingLight=mix(outgoingLight,vec3(dot(outgoingLight,vec3(.45,.45,.10)))*vec3(1.22,.95,.86),.62*(1.-vSt));
+ if(kd<2)outgoingLight=mix(outgoingLight,vec3(dot(outgoingLight,vec3(.42,.45,.13)))*vec3(1.12,.98,.92),.34*(1.-vSt));/*衣服和腿不要整片橙红，往头部的颜色靠；沾血的地方不动*/
+ /*吸进去的血：线以下整个是鲜红的*/outgoingLight=mix(outgoingLight,outgoingLight*.6+vec3(.34,.002,.006),vFl);/*皮肤里透出来的红，头发边缘的亮*/float f=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);if(kd==2)outgoingLight+=vec3(.05,.008,.006)*f;
  if(kd==5&&vRest.y>1.5){/*飞刀充能：红热从刀柄往刀尖烧，烧到尖就是满*/float c3=smoothstep(1.-blade.x*1.02,1.08-blade.x*1.,fbm(vRest*vec3(34.,70.,70.))*.75+.28);outgoingLight+=mix(vec3(.13,.145,.165)+vec3(.55,.6,.68)*f,vec3(.075,.004,.004),c3);float k=clamp((.03-vRest.x)/.23,0.,1.),on=smoothstep(k-.02,k+.06,blade.y*1.08-.04),v=fbm(vRest*vec3(60.,120.,120.));{/*放血槽：刀身中间一道凹槽，里面的血一直往刀尖流；饮血：钢里爬满血管*/float mid=1.743+(vRest.x-.12)*.05,gv=smoothstep(.0045,.0015,abs(vRest.y-mid))*step(vRest.x,.11),fl=.55+.45*sin(vRest.x*90.+blade.z*0.+n3(vRest*60.)*6.);outgoingLight=mix(outgoingLight,vec3(.16,.004,.005)+vec3(.30,.02,.02)*fl*f,gv*min(1.,edgeT.x*2.));float bv=1.-smoothstep(.0,.06,abs(fbm(vRest*vec3(40.,90.,60.)+2.)-.47));outgoingLight+=vec3(.42,.012,.016)*bv*edgeT.y*step(vRest.x,.11);}outgoingLight+=vec3(1.9,.17,.02)*on*(.25+1.1*v)*(.55+blade.z*1.9);}
+ /*和脸同一个方向的柔光，只补比它还暗的地方：灯照得到的面不变，背光的面看得出形状*/
+ if(lift>.001&&kd<5&&kd!=3&&!(kd==2&&vRest.y>1.5)){float hl=.5+.5*dot(normal,normalize(vec3(.38,.5,.78)));vec3 fl=(diffuseColor.rgb*1.15+.012)*air*(.10+.75*hl*hl)*lift;float a=dot(outgoingLight,vec3(.3,.5,.2)),b=dot(fl,vec3(.3,.5,.2));outgoingLight+=fl*clamp(1.-a/max(b,1e-4),0.,1.);}
  /*脸和头发是画出来的，不吃场景里杂乱的光：一个固定的柔光方向，只分亮暗两阶，边缘略软*/
  vec3 cn=normalize(vNormal)*faceDirection;float cl=dot(cn,normalize(vec3(.38,.5,.78)));
- if(kd==2&&vRest.y>1.5){float lit=smoothstep(.12,.3,cl)*smoothstep(1.772,1.735,vRest.y+.012*sin(vRest.x*95.))*smoothstep(1.562,1.575,vRest.y);vec3 sk=vColor.g>.5?vec3(.98,.80,.73):vColor;outgoingLight=sk*mix(vec3(.56,.40,.43),vec3(1.),lit)*${FACE.toFixed(2)};float bs=spat(vRest*1.25,soak*.85);outgoingLight=mix(outgoingLight,vec3(.50,.018,.022)*mix(.5,1.,lit)*${FACE.toFixed(2)},bs*.92);vec2 cr=creep(vRest);outgoingLight=mix(outgoingLight,vec3(.42,.05,.06)*mix(.5,1.,lit)*${FACE.toFixed(2)},max(cr.x*.45,cr.y*.95));}
- if(kd==3){float a=atan(vRest.x,vRest.z+.004),st=n3(vec3(a*13.,vRest.y*3.,2.)),lit=smoothstep(.0,.16,cl+(st-.5)*.3),hi=smoothstep(.03,.012,abs(vRest.y-1.79-.018*sin(a*9.)-.012*st))*smoothstep(.35,.6,cl);vec3 hc=vColor*mix(vec3(.40,.38,.50),vec3(.92,.93,1.),lit)*(.86+.14*st)+hi*.3;float bs=spat(vec3(vRest.x,vRest.y*.55,vRest.z),soak);if(smear>.001)bs=max(bs,rear(vRest)*.9);hc=mix(hc,vec3(.44,.02,.026)*mix(.45,1.,lit),bs*.88);outgoingLight=mix(hc*${FACE.toFixed(2)},outgoingLight,.18*(1.-bs));}if(kd==3||kd==2&&vRest.y>1.5)outgoingLight=mix(outgoingLight,outgoingLight*vec3(.55,.04,.04)+vec3(.20,.001,.003),vFl*.94);}\n#include <opaque_fragment>`);
+ if(kd==2&&vRest.y>1.5){float lit=smoothstep(.12,.3,cl)*smoothstep(1.772,1.735,vRest.y+.012*sin(vRest.x*95.))*smoothstep(1.562,1.575,vRest.y);vec3 sk=vColor.g>.5?vec3(.98,.80,.73):vColor;outgoingLight=sk*mix(vec3(.56,.40,.43),vec3(1.),lit)*${FACE.toFixed(2)};float bs=vSp;outgoingLight=mix(outgoingLight,vec3(.50,.018,.022)*mix(.5,1.,lit)*${FACE.toFixed(2)},bs*.92);vec2 cr=vCr;outgoingLight*=mix(air*air,air,lit);outgoingLight=mix(outgoingLight,vec3(.42,.05,.06)*mix(.5,1.,lit)*${FACE.toFixed(2)},max(cr.x*.45,cr.y*.95));}
+ if(kd==3){float a=atan(vRest.x,vRest.z+.004),st=n3(vec3(a*13.,vRest.y*3.,2.)),lit=smoothstep(.0,.16,cl+(st-.5)*.3),hi=smoothstep(.03,.012,abs(vRest.y-1.79-.018*sin(a*9.)-.012*st))*smoothstep(.35,.6,cl);vec3 hc=vColor*mix(vec3(.40,.38,.50),vec3(.92,.93,1.),lit)*(.86+.14*st)+hi*.3;hc*=mix(air*air,air,lit)*mix(.72,1.,smoothstep(1.50,1.74,vRest.y));/*发梢和背光处更暗*/float bs=max(vSp,vRs*.9);hc=mix(hc,vec3(.44,.02,.026)*mix(.45,1.,lit),bs*.88);outgoingLight=mix(hc*${FACE.toFixed(2)},outgoingLight,.18*(1.-bs));}if(kd==3||kd==2&&vRest.y>1.5)outgoingLight=mix(outgoingLight,outgoingLight*vec3(.55,.04,.04)+vec3(.20,.001,.003),vFl*.94);}\n#include <opaque_fragment>`);
     };
     const o = this.mesh = new T.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.root.add(o);
   }
