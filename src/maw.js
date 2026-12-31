@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { surface } from './world.js';
 import { limb, weld } from './gun.js';
-const POOL = 4, W = 2.3, H = W * 452 / 678, SEAM = 236 / 452, bend = x => -.42 * (x / (W / 2)) ** 2; // SEAM：照片里上下牙之间那条缝的高度；bend：两边往后弯，不是一张平板
+const POOL = 5 /* 多的一张给「腹部巨口」（extra.js） */, W = 2.3, H = W * 452 / 678, SEAM = 236 / 452, bend = x => -.42 * (x / (W / 2)) ** 2; // SEAM：照片里上下牙之间那条缝的高度；bend：两边往后弯，不是一张平板
 export const OPEN = .4; // 张到多大才算露出喉咙
 // 恐怖滤镜：照片太干净，进场景会跳出来。压暗、抽掉肤色、加重反差；皮肤发灰长血丝，嘴唇发黑，牙发黄结垢，血从牙龈往下淌。
 // uHurt 越高血越多；uHole 是枪打出来的洞（照片坐标和半径）；uRip 是挨打时整片肉的抖动

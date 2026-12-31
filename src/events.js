@@ -8,11 +8,11 @@ export class Events {
   get left() { return this.now && this.now.limit ? Math.max(0, this.now.limit - this.now.t) : null; }
   start(id) { const E = this.now = { id, t: 0 }; this.count[id] = (this.count[id] || 0) + 1; if (this[id](E) === false) { this.now = null; this.next += 6; } }
   // 能来的里面挑来得最少的，一样少就随机；每种有自己的最早时间
-  pick(t) { if (this.force) { const k = this.force; this.force = null; return k; } const L = Object.entries({ thief: 0, blackout: 75, still: 75, ring: 90, cage: 130, cord: 105, altar: 170 }).filter(([, at]) => t >= at).map(([k]) => [k, (this.count[k] || 0) + Math.random() * .9]); return L.sort((a, b) => a[1] - b[1])[0][0]; }
+  pick(t) { if (this.force) { const k = this.force; this.force = null; return k; } const L = Object.entries({ thief: 0, blackout: 75, still: 75, ring: 90, cage: 130, cord: 105, altar: 170 }).filter(([k, at]) => t >= at && !(k === 'altar' && !(this.foes.over > 0) && (this.foes.solo() || this.foes.due))).map(([k]) => [k, (this.count[k] || 0) + Math.random() * .9]); return L.sort((a, b) => a[1] - b[1])[0][0]; }
   // boss 要来了：手上的事和还活着的巨物都收掉
   halt(t) { this.end(t); this.hulk.clear(); this.dim = this.world.dim = 0; }
   update(dt, real, t, live) {
-    const { P, foes } = this, E = this.now; foes.frenzy = Math.max(0, (foes.frenzy || 0) - dt);
+    const { P, foes } = this, E = this.now; foes.frenzy = Math.max(0, (foes.frenzy || 0) - dt); foes.altar = E?.id === 'altar'; /* 祭坛会长出巨物，门和连体人先等着 */
     if (live && !E && t > this.next && P.hp > 25 && !this.hazard.at(P.x) && !foes.count('watch') && !this.hulk.on) { this.start(this.pick(t)); } if (this.now && live) foes.watchAt = Math.max(foes.watchAt, beat(t) + 10); /* 有事的时候注视者不来 */
     if (E && live) { E.t += E.id === 'still' ? real : dt; if (E.step(E, dt)) this.end(t); } else if (E && !live) this.end(t);
     const to = this.now?.dim || 0; this.dim += (to - this.dim) * (1 - Math.exp(-real * (to > this.dim ? 14 : 3))); this.world.dim = this.dim;

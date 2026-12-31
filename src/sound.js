@@ -11,6 +11,7 @@ const CRY = {
 };
 const VOL = { come: .4, wind: .95, hurt: .5, die: .8 }, GAP = { come: .3, wind: .05, hurt: .09, die: .06 }, MAX = 9;
 const files = Object.fromEntries([...new Set(Object.values(CRY).flatMap(k => ['come', 'wind', 'hurt', 'die'].flatMap(a => k[a])))].map(n => [n, fetch(`assets/sfx/${n}.wav`).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null)]));
+const HERS = ['g0', 'g1', 'g2', 'l0', 'l1', 'l2', 'm0', 'm1', 'm2', 'm3', 's0', 's1', 's2', 's3', 't0', 't1', 't2', 't3', 'h0', 'h1', 'h2', 'd0'], hers = {}; for (const n of HERS) hers[n] = fetch(`assets/voice/${n}.wav`).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
 const clip = {}, last = {}, me = { x: 0, z: 0, s: 0, c: 1 }; let voices = 0;
 export const ear = (x, z, yaw) => { me.x = x; me.z = z; me.s = Math.sin(yaw); me.c = Math.cos(yaw); };
 export const stats = { clips: clip, played: {} };
@@ -22,7 +23,7 @@ const cry = (kind, act, at) => {
 export const wake = () => { if (c) return c.resume(); c = new AudioContext({ latencyHint: 'interactive' }); buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const z = c.createDynamicsCompressor(); z.threshold.value = -16; z.ratio.value = 6; out = c.createGain(); out.gain.value = .7; bus = z; muf = c.createBiquadFilter(); muf.type = 'lowpass'; muf.frequency.value = 20000; out.connect(muf).connect(z).connect(c.destination);
   // 空间：瓷砖大厅的回响，1.7 秒，高频先散掉。所有声音都进去一点，怪越远进去越多
   room = c.createConvolver(); { const n = c.sampleRate * 1.7 | 0, b = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const q = b.getChannelData(k); let l = 0; for (let i = 0; i < n; i++) { const t = i / n; l += (Math.random() * 2 - 1 - l) * (.75 - .62 * t); q[i] = l * Math.exp(-t * 6.2) * (i < c.sampleRate * .012 ? 0 : 1); } for (const [ms, a] of [[17, .7], [29, .5], [43, .42], [61, .3]]) q[(ms + k * 3) * c.sampleRate / 1000 | 0] += a; } room.buffer = b; } const wet = c.createGain(), dry = c.createGain(); wet.gain.value = .5; dry.gain.value = .1; room.connect(wet).connect(z); out.connect(dry).connect(room);
-  for (const n in files) files[n].then(a => a && c.decodeAudioData(a)).then(b => { if (b) clip[n] = b; }).catch(() => { }); setup(c, buf, room, muf); music.clip = clip; music.howls = [...new Set(['runner', 'hound', 'brute', 'spit', 'doll'].flatMap(k => CRY[k] ? [...CRY[k].come, ...CRY[k].die] : []))].filter(n => !Object.values(CRY).some(k => k.wind.includes(n))); };
+  for (const n in files) files[n].then(a => a && c.decodeAudioData(a)).then(b => { if (b) clip[n] = b; }).catch(() => { }); for (const n in hers) hers[n].then(a => a && c.decodeAudioData(a)).then(b => { if (b) clip['her_' + n] = b; }).catch(() => { }); setup(c, buf, room, muf); music.clip = clip; music.howls = [...new Set(['runner', 'hound', 'brute', 'spit', 'doll'].flatMap(k => CRY[k] ? [...CRY[k].come, ...CRY[k].die] : []))].filter(n => !Object.values(CRY).some(k => k.wind.includes(n))); };
 let to = null; // 不为空时，声音先进这一路，叠在一起时统一压音量
 const env = (v, a, d, t) => { const g = c.createGain(); g.gain.setValueAtTime(1e-4, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(1e-4, t + a + d); g.connect(to || out); return g; };
 const tone = (f, g, v, d, type = 'sine', a = .002) => { const t = c.currentTime, o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(g, t + d); o.connect(env(v, a, d, t)); o.start(t); o.stop(t + d + .1); };
@@ -89,6 +90,15 @@ export const dread = (v, dt) => {
 export const faint = (v, hit) => {
   if (!c || c.state !== 'running') return; faintV = v; muf.frequency.setTargetAtTime(Math.min(quiet ? 240 : 20000, v > .01 ? 2600 - 1900 * v : 20000), c.currentTime, .12);
   if (hit) for (const [at, f, a] of [[0, 64, 1.5], [.14, 52, 1.05]]) { const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(f * 1.5, t); o.frequency.exponentialRampToValueAtTime(f * .6, t + .13); g.gain.setValueAtTime(1e-4, t); g.gain.linearRampToValueAtTime(a * (.5 + .5 * v), t + .012); g.gain.exponentialRampToValueAtTime(1e-4, t + .2); o.connect(g).connect(bus); o.start(t); o.stop(t + .25); }
+};
+// 屠夫自己的声音。走一条自己的线，进大厅回响；新的一声来了，旧的 40 毫秒内收掉。twin：低八度左右再叠一个，像另一个喉咙慢半拍跟着
+let her = null, hv = 1; const lips = new Float32Array(512);
+export const herVol = v => { hv = v; };
+export const mouth = () => { if (!her) return 0; her.an.getFloatTimeDomainData(lips); let e = 0; for (const x of lips) e += x * x; return Math.min(1, Math.sqrt(e / lips.length) * 5); };
+export const utter = (n, { rate = 1, vol = 1, twin = 0 } = {}) => {
+  const b = clip['her_' + n]; if (!c || c.state !== 'running' || !b || !hv) return 0; const t = c.currentTime; if (!her) { her = { an: c.createAnalyser(), in: c.createGain(), now: null }; her.an.fftSize = 512; her.in.connect(her.an); her.in.connect(out); const w = c.createGain(); w.gain.value = .5; her.in.connect(w).connect(room); }
+  if (her.now) { her.now.g.gain.setTargetAtTime(0, t, .013); for (const s of her.now.s) try { s.stop(t + .09); } catch { } } const g = c.createGain(), S = []; g.gain.value = 1.15 * vol * hv; g.connect(her.in);
+  for (const [k, a, at] of twin ? [[1, 1, 0], [.56 + .1 * Math.random(), twin, .07]] : [[1, 1, 0]]) { const s = c.createBufferSource(), q = c.createGain(); s.buffer = b; s.playbackRate.value = rate * k; q.gain.value = a; s.connect(q).connect(g); s.start(t + at); S.push(s); } her.now = { g, s: S }; return b.duration / rate;
 };
 // 别动：世界的声音全闷掉
 export const hush = v => { quiet = v; };

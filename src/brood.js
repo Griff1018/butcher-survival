@@ -1,6 +1,7 @@
 // 血身：「另一个你」从地上的血里叫起来的人。和她同一个身体、同一套动作，整个是湿的血，一刀就散回血里。
 // 身体的网格只有一份，骨骼在显卡上算，所以六个一起上也不会拖慢。衣服和头发不做布料模拟，跟着骨头走、按速度往后拖。
 // 还有吸血时从地上抽进她身体的血索（Cords）。
+import { hand } from './touch.js';
 import * as T from 'three';
 import { Motion, ATTACKS } from './motion.js';
 import { NAMES } from './rig.js';
@@ -25,7 +26,7 @@ export class Brood {
       const her = this.her.ghost(), W = new Float32Array(ROWS * 4), U = { bones: { value: her.M }, old: { value: W }, lag: { value: V() }, up: { value: 0 }, clk: { value: 0 }, z: { value: i * 7.3 } }, was = new T.Matrix4();
       const mesh = new T.Mesh(g, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: U, vertexShader: BODY + 'varying vec3 q,w,n;void main(){vec3 p=melt(POSE(bones,vec4(position,1.)));q=position;n=mat3(modelMatrix)*POSE(bones,vec4(normal,0.));vec4 a=modelMatrix*vec4(p,1.);w=a.xyz;gl_Position=projectionMatrix*viewMatrix*a;}', fragmentShader: `uniform float clk;varying vec3 q,w,n;${BLOOD}void main(){gl_FragColor=vec4(blood(q,normalize(n),normalize(cameraPosition-w),clk),1.);}` })); mesh.frustumCulled = false; mesh.visible = false; this.scene.add(mesh);
       // 动态模糊要的那一遍：这一帧和上一帧的骨头各一套
-      const vel = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { ...U, vp: { value: null }, was: { value: null }, wasM: { value: was }, d: { value: null }, k: { value: 1 } }, vertexShader: BODY + 'uniform mat4 vp,was,wasM;varying vec4 a,b;void main(){vec4 q=vec4(position,1.);a=vp*modelMatrix*vec4(melt(POSE(bones,q)),1.);b=was*wasM*vec4(melt(POSE(old,q)),1.);gl_Position=a;}', fragmentShader: 'varying vec4 a,b;uniform sampler2D d;uniform float k;void main(){vec2 u=a.xy/a.w*.5+.5;float z=a.z/a.w*.5+.5;if(z>texture2D(d,u).r+.0006)discard;gl_FragColor=vec4((u-(b.xy/b.w*.5+.5))*k,z,1.);}' });
+      const vel = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { ...U, vp: { value: null }, was: { value: null }, wasM: { value: was }, d: { value: null }, k: { value: 1 } }, vertexShader: BODY + 'uniform mat4 vp,was,wasM;varying vec4 a,b;void main(){vec4 q=vec4(position,1.);a=vp*modelMatrix*vec4(melt(POSE(bones,q)),1.);b=was*wasM*vec4(melt(POSE(' + (hand.on ? 'bones' : 'old') /* 两套骨骼要 261 组顶点参数，不少安卓机只给 256 */ + ',q)),1.);gl_Position=a;}', fragmentShader: 'varying vec4 a,b;uniform sampler2D d;uniform float k;void main(){vec2 u=a.xy/a.w*.5+.5;float z=a.z/a.w*.5+.5;if(z>texture2D(d,u).r+.0006)discard;gl_FragColor=vec4((u-(b.xy/b.w*.5+.5))*k,z,1.);}' });
       this.bodies.push({ mesh, was, vel }); const c = { i, her, W, U, mesh, was, motion: new Motion(her, this.turns), x: V(), v: V(), pv: V(), acc: V(), face: 0, st: 'off', t: 0, n: 0 };
       c.e = this.puppet({ name: '血身', r: .4, onDie: (e, d) => this.burst(c, d) }); c.e.onparry = () => this.burst(c, V(-Math.sin(c.face), 0, -Math.cos(c.face))); c.e.glint = c; return c;
     });
@@ -40,6 +41,8 @@ export class Brood {
   }
   // 散掉：整个泼回地上
   burst(c, d) { if (c.st === 'off' || c.st === 'melt') return; this.drop(c); c.st = 'melt'; c.t = 0; c.v.set(d.x * 7, 0, d.z * 7); c.atk = null; const at = V(c.x.x, 1.1, c.x.z); this.white.splash(at, V(d.x, .25, d.z), 26, 11, .5); this.gore.spray(at, V(d.x * .8, .5, d.z * .8), 46, 9, .7); this.play('gush', .9); this.feast(c.e); }
+  // 替她挨刀：整个人扑到她和玩家中间，迎着刀炸开
+  block(c, boss, P, d) { const x = P.x - boss.x, z = P.z - boss.z, l = Math.hypot(x, z) || 1, r = Math.min(.95, l * .5); c.x.set(boss.x + x / l * r, 0, boss.z + z / l * r); c.face = Math.atan2(x, z); const at = V(c.x.x, 1.2, c.x.z); this.fx.add(CUT, at, 2.2, .16, V(z / l, .35, -x / l)); this.fx.add(STAR, at, 1.2, .12); for (const s of [1, -1]) this.white.splash(at, V(z / l * s, .35, -x / l * s), 34, 11, .6); this.play('lop', 1); this.burst(c, V(x / l * .25, 0, z / l * .25)); }
   // 离她最近、已经站起来的那个
   shield(x) { return this.live.filter(c => c.st !== 'rise' && c.x.distanceTo(x) < 3.4).sort((a, b) => a.x.distanceTo(x) - b.x.distanceTo(x))[0]; }
   scatter() { for (const c of this.live) this.burst(c, V(rnd(-1, 1), 0, rnd(-1, 1)).normalize()); }
@@ -74,11 +77,11 @@ export class Brood {
 const N = 9, SIDE = 9, LONG = 34;
 class Cords {
   constructor(scene) {
-    const g = new T.InstancedBufferGeometry(), p = [], id = []; for (let j = 0; j <= LONG; j++) for (let i = 0; i < SIDE; i++) p.push(i / SIDE * Math.PI * 2, j / LONG, 0); for (let j = 0; j < LONG; j++) for (let i = 0; i < SIDE; i++) { const a = j * SIDE + i, b = j * SIDE + (i + 1) % SIDE; id.push(a, b, a + SIDE, b, b + SIDE, a + SIDE); } g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(id); this.a = new T.InstancedBufferAttribute(new Float32Array(N * 4), 4); g.setAttribute('a', this.a); g.instanceCount = N; this.U = { top: { value: V() }, go: { value: 0 }, clk: { value: 0 } };
-    this.m = new T.Mesh(g, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: this.U, vertexShader: `attribute vec4 a;uniform vec3 top;uniform float go,clk;varying vec3 q,w,n;
+    const g = new T.InstancedBufferGeometry(), p = [], id = []; for (let j = 0; j <= LONG; j++) for (let i = 0; i < SIDE; i++) p.push(i / SIDE * Math.PI * 2, j / LONG, 0); for (let j = 0; j < LONG; j++) for (let i = 0; i < SIDE; i++) { const a = j * SIDE + i, b = j * SIDE + (i + 1) % SIDE; id.push(a, b, a + SIDE, b, b + SIDE, a + SIDE); } g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(id); this.a = new T.InstancedBufferAttribute(new Float32Array(N * 4), 4); g.setAttribute('a', this.a); g.instanceCount = N; this.U = { top: { value: V() }, go: { value: 0 }, clk: { value: 0 }, fat: { value: .7 } };
+    this.m = new T.Mesh(g, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: this.U, vertexShader: `attribute vec4 a;uniform vec3 top;uniform float go,clk,fat;varying vec3 q,w,n;
 vec3 at(float t){vec2 o=a.xy-top.xz;vec3 A=vec3(a.x,0.,a.y),B=A+vec3(-o.x*.10,.5+a.w*.9,-o.y*.10),D=top+vec3(sin(a.w*50.)*.05,-.12+a.w*.3,cos(a.w*50.)*.05),C=D+vec3(o.x*.42,.35-a.w*.8,o.y*.42);float s=1.-t;vec3 p=A*s*s*s+B*3.*s*s*t+C*3.*s*t*t+D*t*t*t;p+=vec3(sin(t*9.-clk*3.+a.w*40.),sin(t*7.+clk*2.3+a.w*20.)*.6,cos(t*8.-clk*2.6+a.w*30.))*.07*sin(t*3.1416);return p;}
 void main(){float g=smoothstep(a.w*.35,.65+a.w*.35,go),t=position.y*g;vec3 c=at(t),d=normalize(at(t+.01)-c),e=normalize(cross(d,vec3(.13,.2,1.))),f=cross(d,e);n=e*cos(position.x)+f*sin(position.x);
- /*鼓包一直往上走，像在吞；根部摊开，断头收尖*/float r=a.z*(.55+.75*pow(.5+.5*sin(t*17.-clk*10.+a.w*30.),3.))+.16*exp(-t*24.);r*=smoothstep(1.,.9,position.y)*.75+.25;r*=smoothstep(0.,.08,g);vec3 p=c+n*r;p.y=max(p.y,.004);w=p;q=vec3(position.x*.05,-t*1.6,a.w*9.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, fragmentShader: `uniform float clk;varying vec3 q,w,n;${BLOOD}void main(){gl_FragColor=vec4(blood(q,normalize(n),normalize(cameraPosition-w),clk*2.),1.);}` })); this.m.frustumCulled = false; this.m.visible = false; scene.add(this.m); this.on = false; this.go = 0;
+ /*鼓包一直往上走，像在吞；根部摊开，断头收尖*/float r=a.z*fat*(.55+.75*pow(.5+.5*sin(t*17.-clk*10.+a.w*30.),3.))+.16*exp(-t*24.);r*=smoothstep(1.,.9,position.y)*.75+.25;r*=smoothstep(0.,.08,g);vec3 p=c+n*r;p.y=max(p.y,.004);w=p;q=vec3(position.x*.05,-t*1.6,a.w*9.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, fragmentShader: `uniform float clk;varying vec3 q,w,n;${BLOOD}void main(){gl_FragColor=vec4(blood(q,normalize(n),normalize(cameraPosition-w),clk*2.),1.);}` })); this.m.frustumCulled = false; this.m.visible = false; scene.add(this.m); this.on = false; this.go = 0;
   }
   reset() { this.on = false; this.go = 0; this.m.visible = false; }
   plant(x, z) { for (let i = 0; i < N; i++) { const a = (i + rnd(-.3, .3)) / N * 6.283, r = rnd(1.6, 3.6); this.a.array.set([x + Math.sin(a) * r, z + Math.cos(a) * r, rnd(.045, .085), Math.random()], i * 4); } this.a.needsUpdate = true; }
