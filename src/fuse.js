@@ -99,7 +99,7 @@ export class Fuse {
       if (!J.on) {
         e.goal.copy(this.spot(c)); const d = Math.hypot(e.goal.x - e.x.x, e.goal.z - e.x.z); if (J.t > 6) { off(); continue; } if (d > 1.05) continue;
         J.on = true; J.t = 0; e.v.set(0, 0, 0); if (c.body) { F.world.phys.drop(c.body); F.rag.splice(F.rag.indexOf(c), 1); c.body = null; } c.loose = null; J.M = (c.A ? c.A.map(a => a.m) : c.M).map(m => m.clone()); F.play('pull'); F.play('cry', e.K.cry || e.kind, 'come', e.x);
-        if (!this.told && Math.hypot(e.x.x - P.x.x, e.x.z - P.x.z) < 16) { this.told = true; F.on.say('怪物开始吞噬尸体', '吞噬后长出对应部位，并获得死者的能力。跪地时将其击中，即可中断', 5.5); }
+        if (!this.told) { this.told = true; F.play('grow'); F.on.say('血肉繁殖潮已开始', '怪物吞噬尸体，长出死者的肢体并获得其能力。跪地时将其击中，即可中断', 5.5); }
       }
       e.kneel = true; // 尸块一段一段飞上去：贴到身上时缩进肉里
       const to = V().setFromMatrixPosition(e.M[1]); to.y += .28 * e.s; (c.A ? c.A.map(a => a.m) : c.M).forEach((m, i) => { const u = ease(T.MathUtils.clamp((J.t / FUSE.eat - i * .045) / .5, 0, 1)), a = J.M[i].elements, s = 1 - .7 * u ** 3; m.copy(J.M[i]).multiply(this.a.makeScale(s, s, s)); m.elements[12] = a[12] + (to.x - a[12]) * u; m.elements[13] = a[13] + (to.y - a[13]) * u + Math.sin(u * PI) * .35; m.elements[14] = a[14] + (to.z - a[14]) * u; }); if (!c.A) F.write(c);

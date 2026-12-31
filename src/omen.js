@@ -1,5 +1,5 @@
-// 受击方向预警：镜头外有东西要打过来，就在那个方向的屏幕边上亮一团光，越快打到越亮。
-// 看得见的不提示（身上自己有起手动作）；方向相近的并成一处；最多三处。设计者要求不能太明显，所以只贴着边、不碰画面中间。
+// 受击方向预警：镜头外有东西要打过来，画面中心周围就在那个方向浮出一抹没有边线的淡红柔光，边逼近边往里收、越来越白，收到最紧就是打到的时候。
+// 原本贴在屏幕边上，玩家盯着中间时察觉不到，只能靠听，所以移到中心。看得见的怪不提示（身上自己有起手动作）；方向相近的并成一处；最多三处。
 const MOST = 3, NEAR = .6, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), sat = v => Math.max(0, Math.min(1, v));
 const HULK = { slam: .9, sweep: .69, rush: .75, toss: .75 }; // 缝合巨物每招多久打到
 // 所有快打到她的东西：[位置, 离打到还有多近 0–1]
@@ -12,11 +12,13 @@ export function threats({ foes, hulk, boss, twin, P }) {
   if (twin.on && !twin.dead) { const h = twin.hard, t = twin.t, u = twin.dash?.cut ? 1 : twin.st === 'ready' ? t / (h ? .24 : .34) : twin.st === 'combo' && twin.atk && !twin.atk.done ? 1 : twin.st === 'lunge' && twin.left > 0 ? t / (h ? .46 : .58) : twin.st === 'charge' && !twin.gone ? t / (h ? .82 : .98) : twin.st === 'rip' && twin.left > 0 ? t / .55 : twin.st === 'aim' ? t / (h ? .62 : .82) : -1; for (const c of twin.brood?.live || []) if (c.st === 'ready') L.push([c.x, sat(c.t / .38)]); else if (c.st === 'cut' && !c.atk.done) L.push([c.x, 1]); if (u >= 0) L.push([twin.x, sat(u)]); }
   return L;
 }
+const WIDE = 1.5; // 刚起手时离中心多远（打到那一刻算 1）
 export class Omen {
-  constructor(el) { this.el = Array.from({ length: MOST }, () => { const d = document.createElement('i'); el.append(d); return d; }); this.on = []; }
+  constructor(el) { el.innerHTML = '<i></i>'.repeat(MOST); this.box = el; this.el = [...el.children]; this.on = []; }
   update(S, live) {
-    const P = S.P, L = live ? threats(S).filter(([x]) => !S.foes.seen({ x }, P)).map(([x, u]) => ({ a: wrap(Math.atan2(x.x - P.x.x, x.z - P.x.z) - P.yaw), u })).sort((a, b) => b.u - a.u) : [], on = this.on = [];
+    this.box.classList.toggle('pale', !!S.white); /* 全白的场地：白光看不见，改成越来越深的红 */ const P = S.P, L = live ? threats(S).filter(([x]) => !S.foes.seen({ x }, P)).map(([x, u]) => ({ a: wrap(Math.atan2(x.x - P.x.x, x.z - P.x.z) - P.yaw), u })).sort((a, b) => b.u - a.u) : [], on = this.on = [];
     for (const o of L) if (on.length < MOST && !on.some(q => Math.abs(wrap(q.a - o.a)) < NEAR)) on.push(o);
-    this.el.forEach((d, i) => { const o = on[i]; if (!o) { d.style.opacity = 0; return; } const w = innerWidth / 2, h = innerHeight / 2, x = -Math.sin(o.a), y = -Math.cos(o.a), kx = w / Math.max(1e-4, Math.abs(x)), ky = h / Math.max(1e-4, Math.abs(y)), k = Math.min(kx, ky), r = kx < ky ? (x < 0 ? 90 : -90) : y < 0 ? 180 : 0; /* 刃口贴着哪条边，就朝哪边转 */ d.style.opacity = (.35 + .6 * o.u * o.u).toFixed(2); d.style.transform = `translate(${(w + x * k).toFixed(0)}px,${(h + y * k).toFixed(0)}px) translate(-50%,-50%) rotate(${r}deg) translateY(-50%) scale(${(.75 + .35 * o.u).toFixed(2)})`; });
+    // 正上方是前、正下方是身后；越快打到收得越紧、越亮，贴到最里圈就是打到的那一刻
+    this.el.forEach((d, i) => { const o = on[i]; if (!o) { d.style.opacity = 0; return; } d.style.opacity = (.78 + .07 * o.u).toFixed(2); d.style.setProperty('--u', (o.u ** 1.6).toFixed(2)); d.style.transform = `translate(-50%,-50%) rotate(${(-o.a * 180 / Math.PI).toFixed(1)}deg) scale(${(WIDE + (1 - WIDE) * o.u).toFixed(3)})`; });
   }
 }
